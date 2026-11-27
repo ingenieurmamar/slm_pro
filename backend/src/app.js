@@ -1,0 +1,60 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import dotenv from 'dotenv';
+import { testConnection } from './config/db.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import authRoutes from './routes/authRoutes.js';
+import droitsRoutes from './routes/droitsRoutes.js';
+import profilRoutes from './routes/profilRoutes.js';
+import inscriptionRoutes from './routes/inscriptionRoutes.js';
+import utilisateursRoutes from './routes/utilisateursRoutes.js'; 
+import scolariteRoutes from './routes/scolariteRoutes.js';
+import versementRoutes from './routes/versementRoutes.js';
+import repartitionRoutes from './routes/repartitionRoutes.js';
+import releveNotesRoutes from './routes/releveNotesRoutes.js';
+import certificatScolariteRoutes from './routes/certificatScolariteRoutes.js';
+
+// ← NOUVEAU
+
+dotenv.config();
+
+const app = express();
+app.use(helmet());
+app.use(cors({
+  origin: ['http://localhost:5173', 'http://10.185.92.60:5173'],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+app.use(express.json({ limit: '10mb' }));
+app.use(morgan('dev'));
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/droits', droitsRoutes);
+app.use('/api/profil', profilRoutes);
+app.use('/api/inscription', inscriptionRoutes);
+app.use('/api/utilisateurs', utilisateursRoutes);     
+app.use('/api/versements', versementRoutes);  
+app.use('/api/repartition', repartitionRoutes);
+app.use('/api/releve-notes', releveNotesRoutes);
+// ...
+app.use('/api/scolarite', scolariteRoutes);           // ← NOUVEAU
+app.use('/api/certificat-scolarite', certificatScolariteRoutes);
+
+app.use((req, res) => res.status(404).json({ message: 'Route introuvable' }));
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5000;
+
+testConnection()
+  .then(() => app.listen(PORT, () => console.log(`API sur http://localhost:${PORT}`)))
+  .catch((err) => {
+    console.error('Impossible de démarrer le serveur :', err);
+    process.exit(1);
+  });
