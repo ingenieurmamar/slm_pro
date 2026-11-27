@@ -49,6 +49,9 @@ app.use('/api/certificat-scolarite', certificatScolariteRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Route introuvable' }));
 app.use(errorHandler);
+app.get('/', (req, res) => {
+  res.json({ status: 'ok', service: 'SLM Pro API' });
+});
 
 const PORT = process.env.PORT || 5000;
 
