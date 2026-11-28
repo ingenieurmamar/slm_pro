@@ -16,12 +16,16 @@ export function normaliser(valeur = '') {
 
 // ------------------------------------------------------------
 // Détecte si l'utilisateur est administrateur
-// Accepte : Administrateur, administrateur, ADMIN, admin, Administrateurs...
+// Même règle que le frontend (Dashboard) et utilisateursRoutes :
+// "admin" présent dans le type OU la fonction
+// (Administrateur, admin, ADMIN, Administrateurs...)
 // ------------------------------------------------------------
 export function estAdmin(user) {
-  if (!user?.type) return false;
-  const t = normaliser(user.type);
-  return ['administrateur', 'administrateurs', 'admin', 'admins'].includes(t);
+  const texte = `${user?.type ?? ''} ${user?.fonction ?? ''}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return texte.includes('admin');
 }
 
 // ------------------------------------------------------------
@@ -61,8 +65,10 @@ export async function authenticate(req, res, next) {
 
 // ------------------------------------------------------------
 // Contrôle de droit : admin passe toujours, sinon table droit
+// Convention de la table droit : autorise = 0 → autorisé
+//                                autorise = -1 → refusé
 // ------------------------------------------------------------
-export function requireDroit(domaine, niveau = 1) {
+export function requireDroit(domaine) {
   return async (req, res, next) => {
     try {
       // 1. Admin = accès total
@@ -70,10 +76,11 @@ export function requireDroit(domaine, niveau = 1) {
 
       // 2. Sinon : vérifier la table droit
       const [rows] = await pool.query(
-        'SELECT autorise FROM droit WHERE users = ? AND domaine = ?',
-        [req.user.username, domaine]
+        'SELECT autorise FROM droit WHERE TRIM(users) = ? AND TRIM(domaine) = ?',
+        [String(req.user.username).trim(), String(domaine).trim()]
       );
-      if (!rows.length || rows[0].autorise < niveau) {
+
+      if (!rows.length || Number(rows[0].autorise) !== 0) {
         throw new AppError('Acces refuse', 403);
       }
       next();

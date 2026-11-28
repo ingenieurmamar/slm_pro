@@ -12,6 +12,7 @@ const TOUS_LES_DOMAINES = [
   'frais scolarite',
   'notes',
   'matieres',
+  'repartition',
   'enseignant',
   'bulletin',
   'certificat',
@@ -29,9 +30,10 @@ router.get('/me', authenticate, async (req, res, next) => {
     }
 
     // Sinon → ceux de la table droit
+    // Convention : autorise = 0 → autorisé, autorise = -1 → refusé
     const [rows] = await pool.query(
-      'SELECT domaine FROM droit WHERE users = ? AND autorise > 0',
-      [req.user.username]
+      'SELECT TRIM(domaine) AS domaine FROM droit WHERE TRIM(users) = ? AND autorise = 0',
+      [String(req.user.username).trim()]
     );
     res.json(rows.map((r) => r.domaine));
   } catch (err) {
