@@ -2,11 +2,23 @@ import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
 import { AppError } from '../middleware/errorHandler.js';
 
+function estAdminRow(u = {}) {
+  const txt = `${u.type ?? ''} ${u.fonction ?? ''} ${u.role ?? ''}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  return txt.includes('admin');
+}
+
 export async function listerUtilisateurs(req, res, next) {
   try {
     const [rows] = await pool.query(
-      `SELECT username, nom, fonction, type, service, statut, tel, horaire
+      `SELECT username, passhash, nom, fonction, type, service, statut, tel, horaire
        FROM users
+       WHERE LOWER(TRIM(COALESCE(username, ''))) <> 'concepteur'
+         AND LOWER(TRIM(COALESCE(nom, ''))) <> 'concepteur'
+         AND LOWER(TRIM(COALESCE(type, ''))) <> 'concepteur'
        ORDER BY nom ASC, username ASC`
     );
     return res.status(200).json(rows);
@@ -25,6 +37,7 @@ export async function creerUtilisateur(req, res, next) {
 
     const userClean = String(username).trim();
     const nomClean = String(nom).trim();
+    const plainPassword = String(password);
 
     const [exist] = await pool.query('SELECT username FROM users WHERE username = ? LIMIT 1', [
       userClean,
@@ -33,15 +46,16 @@ export async function creerUtilisateur(req, res, next) {
       throw new AppError('Cet identifiant utilisateur existe déjà.', 409);
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(plainPassword, 12);
 
     await pool.query(
       `INSERT INTO users
-        (username, password, nom, fonction, type, service, statut, tel, horaire)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (username, password, passhash, nom, fonction, type, service, statut, tel, horaire)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         userClean,
         passwordHash,
+        plainPassword,
         nomClean,
         fonction ? String(fonction).trim() : null,
         type ? String(type).trim() : null,
@@ -96,10 +110,11 @@ export async function modifierUtilisateur(req, res, next) {
       horaire ? String(horaire).trim() : null,
     ];
 
-    if (password && String(password).length > 0) {
-      const passwordHash = await bcrypt.hash(password, 12);
-      champs.push('password = ?');
-      params.push(passwordHash);
+    if (password !== undefined && String(password).length > 0 && !String(password).startsWith('$2')) {
+      const plainPassword = String(password);
+      const passwordHash = await bcrypt.hash(plainPassword, 12);
+      champs.push('password = ?', 'passhash = ?');
+      params.push(passwordHash, plainPassword);
     }
 
     params.push(targetUsername);
@@ -118,6 +133,17 @@ export async function supprimerUtilisateur(req, res, next) {
 
     if (!targetUsername) {
       throw new AppError('Identifiant manquant.', 400);
+    }
+
+    const [rows] = await pool.query(
+      'SELECT username, type, fonction FROM users WHERE username = ? LIMIT 1',
+      [targetUsername]
+    );
+    if (!rows.length) {
+      throw new AppError('Utilisateur introuvable.', 404);
+    }
+    if (estAdminRow(rows[0])) {
+      throw new AppError('Impossible de supprimer un utilisateur Administrateur.', 403);
     }
 
     const [result] = await pool.query('DELETE FROM users WHERE username = ?', [targetUsername]);

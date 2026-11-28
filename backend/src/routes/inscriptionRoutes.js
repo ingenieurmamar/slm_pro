@@ -6,16 +6,6 @@ import { AppError } from '../middleware/errorHandler.js';
 const router = Router();
 console.log('CHARGEMENT inscriptionRoutes.js - version bulletins-classe');
 
-// ------------------------------------------------------------
-// Mapping niveau -> code de matricule
-// Niveaux réels : Elementaire, Moyen, Superieur
-// ------------------------------------------------------------
-const CODES_NIVEAU = {
-  elementaire: 'E',
-  moyen: 'M',
-  superieur: 'S',
-};
-
 const NIVEAUX_PAR_DEFAUT = ['Elementaire', 'Moyen', 'Superieur'];
 
 const CACHE_TTL_MS = 60_000;
@@ -30,9 +20,10 @@ function normaliser(v = '') {
     .replace(/\s+/g, '');
 }
 
-function codeNiveau(niveau) {
+function premiereLettreNiveau(niveau) {
   const n = normaliser(niveau);
-  return CODES_NIVEAU[n] || 'X';
+  const lettre = n.charAt(0);
+  return lettre ? lettre.toUpperCase() : 'X';
 }
 
 function nettoyerTexte(v = '') {
@@ -129,10 +120,66 @@ async function recupererGroupesComposant(forceRefresh = false) {
   return payload;
 }
 
-// ------------------------------------------------------------
-// GET /api/inscription/groupes-composant
-// Chargement groupé rapide : annee_scolaire, classe, matricule-nom
-// ------------------------------------------------------------
+function normaliserMatriculeCle(matricule) {
+  return String(matricule || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .toUpperCase();
+}
+
+async function chargerMatriculesExistantsParLettre(connOrPool, lettre) {
+  const suffixe = `%/${String(lettre || '').toUpperCase()}`;
+  const existants = new Set();
+
+  const [rowsComp] = await connOrPool.query(
+    `SELECT matricule
+     FROM composant
+     WHERE matricule LIKE ?`,
+    [suffixe]
+  );
+  for (const r of rowsComp) {
+    const cle = normaliserMatriculeCle(r.matricule);
+    if (cle) existants.add(cle);
+  }
+
+  const [rowsRecap] = await connOrPool.query(
+    `SELECT matricule
+     FROM recap
+     WHERE matricule LIKE ?`,
+    [suffixe]
+  );
+  for (const r of rowsRecap) {
+    const cle = normaliserMatriculeCle(r.matricule);
+    if (cle) existants.add(cle);
+  }
+
+  return existants;
+}
+
+async function matriculeExisteEnBase(connOrPool, matricule) {
+  const matClean = String(matricule || '').trim();
+  const cle = normaliserMatriculeCle(matClean);
+  if (!cle) return false;
+
+  const parts = cle.split('/');
+  if (parts.length === 2 && parts[1]) {
+    const ensemble = await chargerMatriculesExistantsParLettre(connOrPool, parts[1]);
+    return ensemble.has(cle);
+  }
+
+  const [rowsComp] = await connOrPool.query(
+    'SELECT 1 FROM composant WHERE TRIM(matricule) = ? LIMIT 1',
+    [matClean]
+  );
+  if (rowsComp.length) return true;
+
+  const [rowsRecap] = await connOrPool.query(
+    'SELECT 1 FROM recap WHERE TRIM(matricule) = ? LIMIT 1',
+    [matClean]
+  );
+  return rowsRecap.length > 0;
+}
+
 router.get('/groupes-composant', authenticate, async (req, res, next) => {
   try {
     const force = String(req.query.refresh || '').trim() === '1';
@@ -143,9 +190,6 @@ router.get('/groupes-composant', authenticate, async (req, res, next) => {
   }
 });
 
-// ------------------------------------------------------------
-// GET /api/inscription/entete?id_site=
-// ------------------------------------------------------------
 router.get('/entete', authenticate, async (req, res, next) => {
   try {
     const { id_site } = req.query;
@@ -210,9 +254,6 @@ router.get('/entete', authenticate, async (req, res, next) => {
   }
 });
 
-// ------------------------------------------------------------
-// GET /api/inscription/niveaux — Liste des niveaux (BDD + secours)
-// ------------------------------------------------------------
 router.get('/niveaux', authenticate, async (req, res, next) => {
   try {
     const [rows] = await pool.query(
@@ -241,9 +282,6 @@ router.get('/niveaux', authenticate, async (req, res, next) => {
   }
 });
 
-// ------------------------------------------------------------
-// GET /api/inscription/classes?niveau=Elementaire — Classes filtrées
-// ------------------------------------------------------------
 router.get('/classes', authenticate, async (req, res, next) => {
   try {
     const { niveau } = req.query;
@@ -274,9 +312,6 @@ router.get('/classes', authenticate, async (req, res, next) => {
   }
 });
 
-// ------------------------------------------------------------
-// GET /api/inscription/sites
-// ------------------------------------------------------------
 router.get('/sites', authenticate, async (req, res, next) => {
   try {
     const [cols] = await pool.query('SHOW COLUMNS FROM site');
@@ -316,9 +351,6 @@ router.get('/sites', authenticate, async (req, res, next) => {
   }
 });
 
-// ------------------------------------------------------------
-// GET /api/inscription/frais?annee=&niveau=
-// ------------------------------------------------------------
 router.get('/frais', authenticate, async (req, res, next) => {
   try {
     const { annee, niveau } = req.query;
@@ -335,58 +367,28 @@ router.get('/frais', authenticate, async (req, res, next) => {
 
 // ------------------------------------------------------------
 // GET /api/inscription/next-matricule?niveau=
-// Format : 1/E, 2/E, 1/M, 2/M, 1/S, 2/S (uniquement par niveau)
+// Part de 1 + "/" + 1ère lettre du niveau (ex: 1/E).
+// Vérifie en mémoire les matricules existants du niveau :
+// dès qu'il n'existe pas, s'arrête sans incrémenter et renvoie la valeur.
 // ------------------------------------------------------------
 router.get('/next-matricule', authenticate, async (req, res, next) => {
   try {
     const { niveau } = req.query;
     if (!niveau) throw new AppError('niveau requis', 400);
 
-    const code = codeNiveau(niveau);
-    const suffixe = `/${code}`;
+    const lettre = premiereLettreNiveau(niveau);
+    const existants = await chargerMatriculesExistantsParLettre(pool, lettre);
 
-    const [rows] = await pool.query(
-      `SELECT DISTINCT TRIM(matricule) AS matricule
-       FROM composant
-       WHERE matricule IS NOT NULL
-         AND TRIM(matricule) <> ''`
-    );
-
-    const existants = new Set();
-    let maxNum = 0;
-
-    for (const r of rows) {
-      const m = String(r.matricule || '').trim();
-      if (!m) continue;
-      existants.add(m.toUpperCase());
-
-      if (m.toUpperCase().endsWith(suffixe)) {
-        const avantSlash = m.slice(0, m.lastIndexOf('/')).trim();
-        if (/^\d+$/.test(avantSlash)) {
-          const n = parseInt(avantSlash, 10);
-          if (n > maxNum) {
-            maxNum = n;
-          }
-        }
+    let numero = 1;
+    while (numero <= 100000) {
+      const candidat = `${numero}/${lettre}`;
+      if (!existants.has(normaliserMatriculeCle(candidat))) {
+        return res.json({ matricule: candidat });
       }
+      numero++;
     }
 
-    let num = maxNum + 1;
-    let matricule;
-    let tentatives = 0;
-
-    while (tentatives < 1000) {
-      matricule = `${num}/${code}`;
-      if (!existants.has(matricule.toUpperCase())) break;
-      num++;
-      tentatives++;
-    }
-
-    if (tentatives >= 1000) {
-      throw new AppError('Impossible de générer un matricule unique', 500);
-    }
-
-    res.json({ matricule });
+    throw new AppError('Impossible de générer un matricule unique', 500);
   } catch (err) {
     next(err);
   }
@@ -417,11 +419,8 @@ router.post('/', authenticate, requireDroit('inscription', 1), async (req, res, 
       ? String(id_site).trim()
       : '1';
 
-    const [exist] = await conn.query(
-      'SELECT 1 FROM composant WHERE TRIM(matricule) = ? LIMIT 1',
-      [matriculeClean]
-    );
-    if (exist.length) {
+    const existe = await matriculeExisteEnBase(conn, matriculeClean);
+    if (existe) {
       throw new AppError(`Le matricule ${matriculeClean} existe déjà`, 409);
     }
 
@@ -472,11 +471,187 @@ router.post('/', authenticate, requireDroit('inscription', 1), async (req, res, 
 });
 
 // ------------------------------------------------------------
-// GET /api/inscription/eleves?classe=&annee=&id_site=&site=
+// PUT /api/inscription/:id — Modifier un élève inscrit
+// ------------------------------------------------------------
+router.put('/:id', authenticate, requireDroit('inscription', 1), async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const id = Number(req.params.id);
+    if (!id) {
+      throw new AppError('Identifiant élève invalide', 400);
+    }
+
+    const [existantRows] = await conn.query(
+      'SELECT * FROM composant WHERE id = ? LIMIT 1',
+      [id]
+    );
+    if (!existantRows.length) {
+      throw new AppError('Élève introuvable', 404);
+    }
+    const existant = existantRows[0];
+
+    const {
+      nom,
+      genre,
+      date_naissance,
+      lieu_naissance,
+      classe,
+      niveau,
+      annee_scolaire,
+      tel,
+      id_site,
+      statut,
+    } = req.body;
+
+    const nomClean = String(nom ?? existant.nom ?? '').trim();
+    const genreClean = String(genre ?? existant.genre ?? 'M').trim();
+    const dateNaissClean = date_naissance || existant.date_naissance;
+    const lieuNaissClean = String(lieu_naissance ?? existant.lieu_naissance ?? '').trim();
+    const classeClean = String(classe ?? existant.classe ?? '').trim();
+    const niveauClean = String(niveau ?? existant.niveau ?? '').trim();
+    const anneeClean = String(annee_scolaire ?? existant.annee_scolaire ?? '').trim();
+    const telClean = tel !== undefined ? (String(tel).trim() || null) : existant.tel;
+    const siteClean =
+      id_site !== undefined && id_site !== null && String(id_site).trim() !== ''
+        ? String(id_site).trim()
+        : existant.id_site;
+    const statutClean = String(statut ?? existant.statut ?? 'Inscrit').trim();
+
+    if (!nomClean || !classeClean || !niveauClean || !anneeClean) {
+      throw new AppError('Nom, classe, niveau et année scolaire sont obligatoires', 400);
+    }
+
+    const [scolRows] = await conn.query(
+      'SELECT frais FROM scolarite WHERE annee_scolaire = ? AND TRIM(niveau) = ? LIMIT 1',
+      [anneeClean, niveauClean]
+    );
+    const nouveauxFrais = scolRows.length ? Number(scolRows[0].frais) : Number(existant.frais) || 0;
+
+    const [recapRows] = await conn.query(
+      `SELECT id, total_verse
+       FROM recap
+       WHERE TRIM(matricule) = TRIM(?)
+         AND TRIM(annee_scolaire) = TRIM(?)
+       LIMIT 1`,
+      [existant.matricule, existant.annee_scolaire]
+    );
+
+    const totalVerse = recapRows.length ? Number(recapRows[0].total_verse) || 0 : 0;
+    const nouveauSolde = Math.max(0, nouveauxFrais - totalVerse);
+
+    await conn.query(
+      `UPDATE composant
+       SET nom = ?,
+           genre = ?,
+           date_naissance = ?,
+           lieu_naissance = ?,
+           classe = ?,
+           niveau = ?,
+           annee_scolaire = ?,
+           tel = ?,
+           id_site = ?,
+           statut = ?,
+           frais = ?,
+           solde = ?,
+           users = ?
+       WHERE id = ?`,
+      [
+        nomClean,
+        genreClean,
+        dateNaissClean,
+        lieuNaissClean,
+        classeClean,
+        niveauClean,
+        anneeClean,
+        telClean,
+        siteClean,
+        statutClean,
+        nouveauxFrais,
+        nouveauSolde,
+        req.user.username,
+        id,
+      ]
+    );
+
+    if (recapRows.length) {
+      const taux = nouveauxFrais > 0 ? Number(((totalVerse / nouveauxFrais) * 100).toFixed(2)) : 0;
+      await conn.query(
+        `UPDATE recap
+         SET annee_scolaire = ?,
+             id_site = ?,
+             frais = ?,
+             solde = ?,
+             taux = ?,
+             users = ?
+         WHERE id = ?`,
+        [anneeClean, siteClean, nouveauxFrais, nouveauSolde, taux, req.user.username, recapRows[0].id]
+      );
+    }
+
+    await conn.commit();
+    invaliderCacheGroupesComposant();
+    res.json({ message: 'Élève mis à jour avec succès' });
+  } catch (err) {
+    await conn.rollback();
+    next(err);
+  } finally {
+    conn.release();
+  }
+});
+
+// ------------------------------------------------------------
+// DELETE /api/inscription/:id — Supprimer un élève inscrit
+// ------------------------------------------------------------
+router.delete('/:id', authenticate, requireDroit('inscription', 1), async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const id = Number(req.params.id);
+    if (!id) {
+      throw new AppError('Identifiant élève invalide', 400);
+    }
+
+    const [rows] = await conn.query(
+      'SELECT id, matricule, annee_scolaire, id_site FROM composant WHERE id = ? LIMIT 1',
+      [id]
+    );
+    if (!rows.length) {
+      throw new AppError('Élève introuvable', 404);
+    }
+    const eleve = rows[0];
+
+    await conn.query(
+      `DELETE FROM recap
+       WHERE TRIM(matricule) = TRIM(?)
+         AND TRIM(annee_scolaire) = TRIM(?)`,
+      [eleve.matricule, eleve.annee_scolaire]
+    );
+
+    const [delResult] = await conn.query('DELETE FROM composant WHERE id = ?', [id]);
+    if (delResult.affectedRows === 0) {
+      throw new AppError('Élève introuvable', 404);
+    }
+
+    await conn.commit();
+    invaliderCacheGroupesComposant();
+    res.json({ message: 'Élève supprimé avec succès' });
+  } catch (err) {
+    await conn.rollback();
+    next(err);
+  } finally {
+    conn.release();
+  }
+});
+
+// ------------------------------------------------------------
+// GET /api/inscription/eleves?classe=&niveau=&annee=&id_site=&site=
 // ------------------------------------------------------------
 router.get('/eleves', authenticate, async (req, res, next) => {
   try {
-    const { classe, annee, id_site, site } = req.query;
+    const { classe, niveau, annee, id_site, site } = req.query;
     const siteFilter = id_site || site;
 
     let sql = `SELECT id, matricule, nom, genre, date_naissance, lieu_naissance,
@@ -486,9 +661,10 @@ router.get('/eleves', authenticate, async (req, res, next) => {
                WHERE 1=1`;
     const params = [];
 
-    if (classe)     { sql += ' AND classe = ?';         params.push(classe); }
-    if (annee)      { sql += ' AND annee_scolaire = ?'; params.push(annee); }
-    if (siteFilter) { sql += ' AND id_site = ?';        params.push(siteFilter); }
+    if (classe)     { sql += ' AND TRIM(classe) = ?';         params.push(String(classe).trim()); }
+    if (niveau)     { sql += ' AND LOWER(TRIM(niveau)) = LOWER(TRIM(?))'; params.push(String(niveau).trim()); }
+    if (annee)      { sql += ' AND TRIM(annee_scolaire) = ?'; params.push(String(annee).trim()); }
+    if (siteFilter) { sql += ' AND TRIM(id_site) = ?';        params.push(String(siteFilter).trim()); }
 
     sql += ' ORDER BY nom ASC';
 

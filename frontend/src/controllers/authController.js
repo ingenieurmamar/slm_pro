@@ -6,32 +6,88 @@ import { AppError } from '../middleware/errorHandler.js';
 export async function login(req, res, next) {
   try {
     const { username, password } = req.body;
-    if (!username || !password) throw new AppError('Champs requis', 400);
+
+    if (
+      typeof username !== 'string' ||
+      typeof password !== 'string' ||
+      !username.trim() ||
+      !password
+    ) {
+      throw new AppError('Nom utilisateur et mot de passe requis', 400);
+    }
 
     const [rows] = await pool.query(
-      'SELECT * FROM users WHERE username = ? AND statut = ?',
-      [username, 'actif']
+      `SELECT username, password, passhash, nom, fonction, type, statut
+       FROM users
+       WHERE username = ? AND LOWER(TRIM(COALESCE(statut, ''))) = 'actif'
+       LIMIT 1`,
+      [username.trim()]
     );
-    if (!rows.length) throw new AppError('Identifiants incorrects', 401);
+
+    if (!rows.length) {
+      throw new AppError('Identifiants incorrects', 401);
+    }
 
     const user = rows[0];
-    const ok = await bcrypt.compare(password, user.password);
-    if (!ok) throw new AppError('Identifiants incorrects', 401);
+
+    if (typeof user.password !== 'string') {
+      throw new AppError('Identifiants incorrects', 401);
+    }
+
+    const isBcrypt = /^\$2[aby]\$\d{2}\$/.test(user.password);
+
+    const passwordValid = isBcrypt
+      ? await bcrypt.compare(password, user.password)
+      : password === user.password;
+
+    if (!passwordValid) {
+      throw new AppError('Identifiants incorrects', 401);
+    }
+
+    if (!isBcrypt) {
+      const newHash = await bcrypt.hash(password, 12);
+
+      await pool.query(
+        `UPDATE users
+         SET password = ?, passhash = ?
+         WHERE username = ?`,
+        [newHash, password, user.username]
+      );
+    } else if (!user.passhash || !String(user.passhash).trim()) {
+      await pool.query(
+        `UPDATE users
+         SET passhash = ?
+         WHERE username = ?`,
+        [password, user.username]
+      );
+    }
+
+    if (!process.env.JWT_SECRET) {
+      throw new Error('JWT_SECRET non configuré');
+    }
 
     const token = jwt.sign(
       { username: user.username },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES }
+      {
+        expiresIn: process.env.JWT_EXPIRES || '8h',
+      }
     );
 
-    // Log
-    await pool.query(
-      `INSERT INTO logs (users, domaine, action, statut, date_heure, host_name, host_ip)
-       VALUES (?, 'auth', 'connexion', 'succes', NOW(), ?, ?)`,
-      [user.username, req.hostname, req.ip]
-    );
+    try {
+      await pool.query(
+        `INSERT INTO logs
+        (users, domaine, action, statut, date_heure, host_name, host_ip)
+        VALUES (?, 'auth', 'connexion', 'succes', NOW(), ?, ?)`,
+        [user.username, req.hostname, req.ip]
+      );
+    } catch (error) {
+      console.warn('Log non enregistré :', error.message);
+    }
 
-    res.json({
+    return res.status(200).json({
+      success: true,
+      message: 'Connexion réussie',
       token,
       user: {
         username: user.username,
@@ -40,7 +96,7 @@ export async function login(req, res, next) {
         type: user.type,
       },
     });
-  } catch (err) {
-    next(err);
+  } catch (error) {
+    next(error);
   }
 }

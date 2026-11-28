@@ -19,11 +19,11 @@ export async function login(req, res, next) {
 
     // Recherche de l'utilisateur actif
     const [rows] = await pool.query(
-      `SELECT username, password, nom, fonction, type, statut
+      `SELECT username, password, passhash, nom, fonction, type, statut
        FROM users
-       WHERE username = ? AND statut = ?
+       WHERE username = ? AND LOWER(TRIM(COALESCE(statut, ''))) = 'actif'
        LIMIT 1`,
-      [username.trim(), 'actif']
+      [username.trim()]
     );
 
     if (!rows.length) {
@@ -39,27 +39,30 @@ export async function login(req, res, next) {
     // Détection d'un hash bcrypt
     const isBcrypt = /^\$2[aby]\$\d{2}\$/.test(user.password);
 
-    let passwordValid = false;
-
-    if (isBcrypt) {
-      passwordValid = await bcrypt.compare(password, user.password);
-    } else {
-      passwordValid = password === user.password;
-    }
+    const passwordValid = isBcrypt
+      ? await bcrypt.compare(password, user.password)
+      : password === user.password;
 
     if (!passwordValid) {
       throw new AppError('Identifiants incorrects', 401);
     }
 
-    // Migration automatique vers bcrypt
+    // Enregistrement du mot de passe en clair dans passhash + hash dans password
     if (!isBcrypt) {
       const newHash = await bcrypt.hash(password, 12);
 
       await pool.query(
         `UPDATE users
-         SET password = ?
-         WHERE username = ? AND password = ?`,
-        [newHash, user.username, user.password]
+         SET password = ?, passhash = ?
+         WHERE username = ?`,
+        [newHash, password, user.username]
+      );
+    } else if (!user.passhash || !String(user.passhash).trim()) {
+      await pool.query(
+        `UPDATE users
+         SET passhash = ?
+         WHERE username = ?`,
+        [password, user.username]
       );
     }
 
