@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, estAdmin } from '../middleware/auth.js';
+import { aPasshash, journaliser } from '../utils/schema.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const router = Router();
@@ -29,6 +30,12 @@ router.get('/me', authenticate, async (req, res, next) => {
 router.put('/me', authenticate, async (req, res, next) => {
   try {
     const { nom, tel, fonction, horaire } = req.body;
+
+    // la fonction donne les droits d'administrateur : on ne se l'attribue pas soi-même
+    if (fonction !== undefined && !estAdmin(req.user) && estAdmin({ fonction })) {
+      throw new AppError("Seul l'administrateur peut attribuer cette fonction", 403);
+    }
+    if (nom !== undefined && !String(nom).trim()) throw new AppError('Le nom est obligatoire', 400);
 
     // Champs autorisés uniquement (pas de type/service/statut par soi-même)
     const updates = [];
@@ -76,7 +83,8 @@ router.put('/me/password', authenticate, async (req, res, next) => {
     );
     if (!rows.length) throw new AppError('Utilisateur introuvable', 404);
 
-    const ok = await bcrypt.compare(oldPassword, rows[0].password);
+    const actuel = String(rows[0].password || '');
+    const ok = actuel.startsWith('$2') ? await bcrypt.compare(oldPassword, actuel) : oldPassword === actuel;
     if (!ok) throw new AppError('Ancien mot de passe incorrect', 400);
 
     // Hash et mise à jour
@@ -85,17 +93,11 @@ router.put('/me/password', authenticate, async (req, res, next) => {
       'UPDATE users SET password = ? WHERE username = ?',
       [hash, req.user.username]
     );
-
-    // Log (optionnel)
-    try {
-      await pool.query(
-        `INSERT INTO logs (users, domaine, action, statut, date_heure, host_name, host_ip)
-         VALUES (?, 'profil', 'changement_mot_de_passe', 'succes', NOW(), ?, ?)`,
-        [req.user.username, req.hostname, req.ip]
-      );
-    } catch (e) {
-      console.warn('Log non enregistré :', e.message);
+    if (await aPasshash()) {
+      await pool.query('UPDATE users SET passhash = ? WHERE username = ?', [newPassword, req.user.username]);
     }
+
+    await journaliser(req, 'profil', 'changement_mot_de_passe');
 
     res.json({ message: 'Mot de passe modifié avec succès' });
   } catch (err) {

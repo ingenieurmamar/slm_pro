@@ -328,9 +328,9 @@ export default function Utilisateurs() {
         onClose={() => setToast(null)}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
-          <h1 className="text-lg font-bold text-[#17406b]">
+          <h1 className="text-lg font-bold text-marine">
             Gestion des utilisateurs
           </h1>
           <p className="text-xs text-slate-500">
@@ -345,7 +345,7 @@ export default function Utilisateurs() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher (identifiant, nom, fonction...)"
-            className="w-60 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none"
+            className="w-60 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none"
           />
 
           <button
@@ -359,14 +359,14 @@ export default function Utilisateurs() {
           <button
             type="button"
             onClick={ouvrirAjout}
-            className="rounded-lg bg-[#17406b] px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-[#10304f]"
+            className="rounded-lg bg-marine px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-nuit"
           >
             + Ajouter un utilisateur
           </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-slate-700">
@@ -420,7 +420,7 @@ export default function Utilisateurs() {
                           <button
                             type="button"
                             onClick={() => toggleMotDePasseLigne(rowKey)}
-                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-[#17406b] hover:bg-slate-100"
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-marine hover:bg-slate-100"
                           >
                             {visible ? 'Masquer' : 'Afficher'}
                           </button>
@@ -489,7 +489,7 @@ export default function Utilisateurs() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-lg font-bold text-[#17406b]">
+              <h2 className="text-lg font-bold text-marine">
                 {modeEdition ? 'Modifier un utilisateur' : 'Nouvel utilisateur'}
               </h2>
               <button
@@ -514,7 +514,7 @@ export default function Utilisateurs() {
                     onChange={handleChange}
                     disabled={modeEdition}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono disabled:bg-slate-100 disabled:text-slate-500"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm font-mono disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </div>
 
@@ -528,7 +528,7 @@ export default function Utilisateurs() {
                     value={form.nom}
                     onChange={handleChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
               </div>
@@ -551,12 +551,12 @@ export default function Utilisateurs() {
                     value={form.password}
                     onChange={handleChange}
                     required={!modeEdition}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-20 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 pr-20 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute inset-y-0 right-2 my-auto h-fit rounded px-2 py-0.5 text-xs font-semibold text-[#17406b] hover:bg-slate-100"
+                    className="absolute inset-y-0 right-2 my-auto h-fit rounded px-2 py-0.5 text-xs font-semibold text-marine hover:bg-slate-100"
                   >
                     {showPassword ? 'Masquer' : 'Afficher'}
                   </button>
@@ -574,7 +574,7 @@ export default function Utilisateurs() {
                     value={form.fonction}
                     onChange={handleChange}
                     placeholder="Ex. Secrétaire, Surveillant..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
 
@@ -588,7 +588,7 @@ export default function Utilisateurs() {
                     value={form.type}
                     onChange={handleChange}
                     placeholder="Ex. Administrateur, Standard..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
               </div>
@@ -604,7 +604,7 @@ export default function Utilisateurs() {
                     value={form.service}
                     onChange={handleChange}
                     placeholder="Ex. Scolarité, Comptabilité..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
 
@@ -616,7 +616,7 @@ export default function Utilisateurs() {
                     name="statut"
                     value={form.statut}
                     onChange={handleChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   >
                     <option value="Actif">Actif</option>
                     <option value="Inactif">Inactif</option>
@@ -635,7 +635,7 @@ export default function Utilisateurs() {
                     value={form.tel}
                     onChange={handleChange}
                     placeholder="Ex. +227..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
 
@@ -649,7 +649,7 @@ export default function Utilisateurs() {
                     value={form.horaire}
                     onChange={handleChange}
                     placeholder="Ex. 08h00 - 17h00"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
               </div>
@@ -666,7 +666,7 @@ export default function Utilisateurs() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-[#17406b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#10304f] disabled:opacity-50"
+                  className="rounded-lg bg-marine px-4 py-2 text-sm font-semibold text-white hover:bg-nuit disabled:opacity-50"
                 >
                   {saving ? (
                     <Spinner label="Enregistrement…" />

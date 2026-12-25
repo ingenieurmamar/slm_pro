@@ -10,8 +10,12 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    const saved = localStorage.getItem('user');
-    if (token && saved) setUser(JSON.parse(saved));
+    try {
+      const saved = JSON.parse(localStorage.getItem('user'));
+      if (token && saved) setUser(saved);
+    } catch {
+      localStorage.removeItem('user');
+    }
     setLoading(false);
   }, []);
 

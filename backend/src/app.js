@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
 import { testConnection } from './config/db.js';
-import { errorHandler } from './middleware/errorHandler.js';
+import { AppError, errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
 import droitsRoutes from './routes/droitsRoutes.js';
 import profilRoutes from './routes/profilRoutes.js';
@@ -12,6 +12,7 @@ import inscriptionRoutes from './routes/inscriptionRoutes.js';
 import utilisateursRoutes from './routes/utilisateursRoutes.js';
 import scolariteRoutes from './routes/scolariteRoutes.js';
 import versementRoutes from './routes/versementRoutes.js';
+import classesRoutes from './routes/classesRoutes.js';
 import repartitionRoutes from './routes/repartitionRoutes.js';
 import releveNotesRoutes from './routes/releveNotesRoutes.js';
 import certificatScolariteRoutes from './routes/certificatScolariteRoutes.js';
@@ -33,7 +34,7 @@ app.use(cors({
     if (!origin || allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
-    return callback(new Error('Origine non autorisée par CORS'));
+    return callback(new AppError(`Adresse non autorisée : ${origin}`, 403));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -57,6 +58,7 @@ app.use('/api/profil', profilRoutes);
 app.use('/api/inscription', inscriptionRoutes);
 app.use('/api/utilisateurs', utilisateursRoutes);
 app.use('/api/versements', versementRoutes);
+app.use('/api/classes', classesRoutes);
 app.use('/api/repartition', repartitionRoutes);
 app.use('/api/releve-notes', releveNotesRoutes);
 app.use('/api/scolarite', scolariteRoutes);

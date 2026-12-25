@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
+import { ANNEE_COURANTE } from '../utils/annees';
+import { dateNaissance } from '../utils/api';
 import Toast from '../components/Toast';
 import EnteteImpression from '../components/EnteteImpression';
 
 const API = '/api';
 
 const ANNEE_DEBUT = 2024;
-const ANNEE_COURANTE = 2026;
 
 const ANNEES_SCOLAIRES = Array.from(
   { length: ANNEE_COURANTE - ANNEE_DEBUT + 1 },
@@ -222,7 +223,7 @@ export default function BulletinNotesPrint() {
     if (semestre) params.set('semestre', String(semestre).trim());
     if (classe) params.set('classe', String(classe).trim());
     const qs = params.toString();
-    navigate(qs ? `/note?${qs}` : '/note');
+    navigate(`/dashboard?page=notes${qs ? `&${qs}` : ''}`);
   };
 
   const chargerBulletinsClasse = async (
@@ -534,7 +535,7 @@ export default function BulletinNotesPrint() {
                         Né(e) le :
                       </span>
                       <span>
-                        {eleve?.date_naissance || ''}
+                        {dateNaissance(eleve?.date_naissance)}
                         {eleve?.lieu_naissance ? ` à ${eleve.lieu_naissance}` : ''}
                       </span>
                     </div>

@@ -11,6 +11,7 @@ const TOUS_LES_DOMAINES = [
   'versement',
   'frais scolarite',
   'notes',
+  'classe',
   'matieres',
   'repartition',
   'enseignant',

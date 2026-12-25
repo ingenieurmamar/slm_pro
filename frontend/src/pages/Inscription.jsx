@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { ANNEE_COURANTE } from '../utils/annees';
 import Toast from '../components/Toast';
 
 const API = '/api';
 
 const ANNEE_DEBUT = 2024;
-const ANNEE_COURANTE = 2026;
 
 const ANNEES_SCOLAIRES = Array.from(
   { length: ANNEE_COURANTE - ANNEE_DEBUT + 1 },
@@ -83,6 +83,7 @@ export default function Inscription() {
 
   const [niveaux, setNiveaux] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [toutesClasses, setToutesClasses] = useState([]); // filtre de la liste des inscrits
   const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(false);
   const [fraisTrouve, setFraisTrouve] = useState(false);
@@ -149,6 +150,11 @@ export default function Inscription() {
       .get(`${API}/inscription/niveaux`, auth)
       .then((r) => setNiveaux(r.data))
       .catch(() => showToast('Impossible de charger les niveaux', 'error'));
+
+    axios
+      .get(`${API}/inscription/classes`, auth)
+      .then((r) => setToutesClasses(r.data))
+      .catch(() => {});
 
     axios
       .get(`${API}/inscription/sites`, auth)
@@ -458,11 +464,11 @@ export default function Inscription() {
         onClose={() => setToast(null)}
       />
 
-      <h2 className="text-lg font-semibold text-[#17406b]">Nouvelle inscription</h2>
+      <h2 className="text-lg font-semibold text-marine">Nouvelle inscription</h2>
 
       <form
         onSubmit={onSubmit}
-        className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 md:grid-cols-2"
+        className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-6 md:grid-cols-2"
       >
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">
@@ -473,7 +479,7 @@ export default function Inscription() {
             value={form.annee_scolaire}
             onChange={onChange}
             required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           >
             {ANNEES_SCOLAIRES.map((a) => (
               <option key={a} value={a}>
@@ -492,7 +498,7 @@ export default function Inscription() {
             value={form.niveau}
             onChange={onChange}
             required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           >
             <option value="">— Choisir un niveau —</option>
             {niveaux.map((n) => (
@@ -513,7 +519,7 @@ export default function Inscription() {
             onChange={onChange}
             required
             disabled={!form.niveau || loadingClasses}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 disabled:bg-slate-100"
           >
             <option value="">
               {!form.niveau
@@ -574,7 +580,7 @@ export default function Inscription() {
             value={form.nom}
             onChange={onChange}
             required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           />
         </div>
 
@@ -586,7 +592,7 @@ export default function Inscription() {
             name="genre"
             value={form.genre}
             onChange={onChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           >
             <option value="M">M — Masculin</option>
             <option value="F">F — Féminin</option>
@@ -602,7 +608,7 @@ export default function Inscription() {
             name="date_naissance"
             value={form.date_naissance}
             onChange={onChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           />
         </div>
 
@@ -614,7 +620,7 @@ export default function Inscription() {
             name="lieu_naissance"
             value={form.lieu_naissance}
             onChange={onChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           />
         </div>
 
@@ -626,7 +632,7 @@ export default function Inscription() {
             name="tel"
             value={form.tel}
             onChange={onChange}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           />
         </div>
 
@@ -639,7 +645,7 @@ export default function Inscription() {
             value={form.id_site}
             onChange={onChange}
             required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15"
           >
             <option value="">— Choisir —</option>
             {sites.map((s) => (
@@ -698,7 +704,7 @@ export default function Inscription() {
               loadingMatricule ||
               loadingClasses
             }
-            className="inline-flex items-center gap-2 rounded-lg bg-[#17406b] px-6 py-2 font-semibold text-white hover:bg-[#1f5288] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-2 rounded-lg bg-marine px-6 py-2 font-semibold text-white hover:bg-nuit disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading && <Spinner size={16} color="#ffffff" />}
             {loading ? 'Inscription...' : "Inscrire l'élève"}
@@ -706,14 +712,14 @@ export default function Inscription() {
         </div>
       </form>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-[#17406b]">Élèves inscrits</h3>
+          <h3 className="text-lg font-semibold text-marine">Élèves inscrits</h3>
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={filtreAnnee}
               onChange={(e) => setFiltreAnnee(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
             >
               <option value="">Toutes les années</option>
               {ANNEES_SCOLAIRES.map((a) => (
@@ -726,12 +732,12 @@ export default function Inscription() {
             <select
               value={filtreClasse}
               onChange={(e) => setFiltreClasse(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
             >
               <option value="">Toutes les classes</option>
-              {classes.map((c) => (
-                <option key={c.classe} value={c.classe}>
-                  {c.classe}
+              {[...new Set(toutesClasses.map((c) => c.classe))].map((c) => (
+                <option key={c} value={c}>
+                  {c}
                 </option>
               ))}
             </select>
@@ -742,7 +748,7 @@ export default function Inscription() {
                 value={rechercheNom}
                 onChange={(e) => setRechercheNom(e.target.value)}
                 placeholder="Chercher un nom…"
-                className="w-48 rounded-lg border border-slate-300 px-3 py-2 pr-7 text-sm focus:border-[#17406b] focus:outline-none"
+                className="w-48 rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 pr-7 text-sm focus:border-marine focus:outline-none"
               />
               {rechercheNom && (
                 <button
@@ -760,7 +766,7 @@ export default function Inscription() {
               type="button"
               onClick={chargerEleves}
               disabled={loadingEleves}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#17406b] px-3 py-2 text-sm font-semibold text-white hover:bg-[#1f5288] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-lg bg-marine px-3 py-2 text-sm font-semibold text-white hover:bg-nuit disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loadingEleves && <Spinner size={14} color="#ffffff" />}
               {loadingEleves ? 'Recherche...' : 'Rechercher'}
@@ -769,7 +775,7 @@ export default function Inscription() {
             <button
               type="button"
               onClick={ouvrirImpression}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#17406b] bg-white px-3 py-2 text-sm font-semibold text-[#17406b] hover:bg-slate-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-marine bg-white px-3 py-2 text-sm font-semibold text-marine hover:bg-slate-50"
             >
               Imprimer la liste
             </button>
@@ -871,7 +877,7 @@ export default function Inscription() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-[#17406b]">
+              <h3 className="text-base font-bold text-marine">
                 Modifier l&apos;élève — {editingEleve.matricule}
               </h3>
               <button
@@ -899,7 +905,7 @@ export default function Inscription() {
                     value={editForm.nom}
                     onChange={onEditChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
 
@@ -911,7 +917,7 @@ export default function Inscription() {
                     name="genre"
                     value={editForm.genre}
                     onChange={onEditChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   >
                     <option value="M">M — Masculin</option>
                     <option value="F">F — Féminin</option>
@@ -929,7 +935,7 @@ export default function Inscription() {
                     name="date_naissance"
                     value={editForm.date_naissance}
                     onChange={onEditChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
 
@@ -941,7 +947,7 @@ export default function Inscription() {
                     name="lieu_naissance"
                     value={editForm.lieu_naissance}
                     onChange={onEditChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
               </div>
@@ -956,7 +962,7 @@ export default function Inscription() {
                     value={editForm.annee_scolaire}
                     onChange={onEditChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   >
                     {ANNEES_SCOLAIRES.map((a) => (
                       <option key={a} value={a}>
@@ -975,7 +981,7 @@ export default function Inscription() {
                     value={editForm.niveau}
                     onChange={onEditChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   >
                     <option value="">— Choisir —</option>
                     {niveaux.map((n) => (
@@ -997,7 +1003,7 @@ export default function Inscription() {
                     value={editForm.classe}
                     onChange={onEditChange}
                     required
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   >
                     <option value="">— Choisir —</option>
                     {editClasses.map((c) => (
@@ -1016,7 +1022,7 @@ export default function Inscription() {
                     name="id_site"
                     value={editForm.id_site}
                     onChange={onEditChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   >
                     {sites.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -1036,7 +1042,7 @@ export default function Inscription() {
                     name="tel"
                     value={editForm.tel}
                     onChange={onEditChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
 
@@ -1048,7 +1054,7 @@ export default function Inscription() {
                     name="statut"
                     value={editForm.statut}
                     onChange={onEditChange}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                   />
                 </div>
               </div>
@@ -1069,7 +1075,7 @@ export default function Inscription() {
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="rounded-lg bg-[#17406b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#10304f] disabled:opacity-50"
+                  className="rounded-lg bg-marine px-4 py-2 text-sm font-semibold text-white hover:bg-nuit disabled:opacity-50"
                 >
                   {savingEdit ? 'Enregistrement…' : 'Enregistrer'}
                 </button>

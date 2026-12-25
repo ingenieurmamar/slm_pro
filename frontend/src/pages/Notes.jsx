@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { ANNEE_COURANTE } from '../utils/annees';
 import Toast from '../components/Toast';
 
 const API = '/api';
 
 const ANNEE_DEBUT = 2024;
-const ANNEE_COURANTE = 2026;
 
 const ANNEES_SCOLAIRES = Array.from(
   { length: ANNEE_COURANTE - ANNEE_DEBUT + 1 },
@@ -242,7 +242,7 @@ function SpinnerProgressionNotes({
               className="transition-all duration-200 ease-out"
             />
           </svg>
-          <span className="absolute text-xs font-extrabold text-[#17406b]">{pct}%</span>
+          <span className="absolute text-xs font-extrabold text-marine">{pct}%</span>
         </div>
 
         <div className="text-center">
@@ -768,12 +768,12 @@ export default function Notes() {
       )}
 
       {/* Filtres */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-[#17406b]">Saisie et suivi des notes</h2>
+            <h2 className="text-base font-bold text-marine">Saisie et suivi des notes</h2>
             <p className="text-xs text-slate-500">
-              Tri par rang croissant (1er → Nème) · Enregistrement de coef, ordres (répartition) et rang_matiere
+              Classement automatique, du premier au dernier
             </p>
           </div>
 
@@ -792,7 +792,7 @@ export default function Notes() {
                 }).toString()}`
               )
             }
-            className="rounded-lg border border-[#17406b] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#17406b] hover:bg-slate-50"
+            className="rounded-lg border border-marine bg-white px-3.5 py-1.5 text-xs font-semibold text-marine hover:bg-slate-50"
           >
             Ouvrir l’impression du bulletin
           </button>
@@ -882,7 +882,7 @@ export default function Notes() {
               type="button"
               onClick={() => chargerGrilleNotes(false)}
               disabled={loading}
-              className="flex-1 rounded-lg bg-[#17406b] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1f5288] disabled:opacity-50"
+              className="flex-1 rounded-lg bg-marine px-3 py-1.5 text-sm font-semibold text-white hover:bg-nuit disabled:opacity-50"
             >
               {loading ? 'Chargement…' : 'Charger'}
             </button>
@@ -891,7 +891,7 @@ export default function Notes() {
       </div>
 
       {/* Barre recherche + Import / Export / Supprimer note / Enregistrer */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
             <input
@@ -899,7 +899,7 @@ export default function Notes() {
               value={rechercheNom}
               onChange={(e) => setRechercheNom(e.target.value)}
               placeholder="Rechercher par nom ou matricule…"
-              className="w-60 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#17406b] focus:outline-none"
+              className="w-60 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-marine focus:outline-none"
             />
             <span>
               Élèves : <strong>{statsGrille.count}</strong> · Moyenne semest. :{' '}
@@ -926,7 +926,7 @@ export default function Notes() {
               type="button"
               onClick={exporterExcel}
               disabled={exporting || lignesFiltrees.length === 0}
-              className="rounded-lg border border-[#17406b] bg-white px-3 py-1.5 text-xs font-semibold text-[#17406b] hover:bg-slate-50 disabled:opacity-40"
+              className="rounded-lg border border-marine bg-white px-3 py-1.5 text-xs font-semibold text-marine hover:bg-slate-50 disabled:opacity-40"
             >
               {exporting ? 'Export…' : 'Exporter Excel'}
             </button>
@@ -1082,7 +1082,7 @@ export default function Notes() {
                     </td>
                     <td
                       aria-readonly="true"
-                      className="bg-slate-50 px-2 py-1.5 text-center font-bold text-[#17406b] select-none"
+                      className="bg-slate-50 px-2 py-1.5 text-center font-bold text-marine select-none"
                     >
                       {fmtVirgule(row.note_semestre, 2)}
                     </td>

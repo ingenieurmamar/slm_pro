@@ -96,8 +96,8 @@ export async function creerScolarite(req, res, next) {
 // PUT /api/scolarite/:annee_scolaire/:niveau
 export async function modifierScolarite(req, res, next) {
   try {
-    const targetAnnee = decodeURIComponent(req.params.annee_scolaire || '').trim();
-    const targetNiveau = decodeURIComponent(req.params.niveau || '').trim();
+    const targetAnnee = String(req.params.annee_scolaire || req.query.annee_scolaire || '').trim();
+    const targetNiveau = String(req.params.niveau || req.query.niveau || '').trim();
     const { frais, users } = req.body;
 
     if (!targetAnnee || !targetNiveau) {
@@ -144,8 +144,8 @@ export async function modifierScolarite(req, res, next) {
 // DELETE /api/scolarite/:annee_scolaire/:niveau
 export async function supprimerScolarite(req, res, next) {
   try {
-    const targetAnnee = decodeURIComponent(req.params.annee_scolaire || '').trim();
-    const targetNiveau = decodeURIComponent(req.params.niveau || '').trim();
+    const targetAnnee = String(req.params.annee_scolaire || req.query.annee_scolaire || '').trim();
+    const targetNiveau = String(req.params.niveau || req.query.niveau || '').trim();
 
     if (!targetAnnee || !targetNiveau) {
       throw new AppError("L'année scolaire et le niveau sont requis dans l'URL.", 400);

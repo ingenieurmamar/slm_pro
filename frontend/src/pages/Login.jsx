@@ -1,159 +1,67 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { CircleAlert, Eye, EyeOff, LockKeyhole, LogIn, UserRound } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { Bouton } from '../components/ui';
+import { messageErreur } from '../utils/api';
 import logo from '../assets/Logo_CPFPT_HINDA.jpg';
 
+const ANNEE = new Date().getFullYear();
+
 export default function Login() {
+  const [params] = useSearchParams();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const [visible, setVisible] = useState(false);
+  const [erreur, setErreur] = useState(params.has('expire') ? 'Votre session a expiré : reconnectez-vous.' : '');
+  const [attente, setAttente] = useState(false);
+  const { login, isAuth, loading } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
+  if (!loading && isAuth) return <Navigate to="/dashboard" replace />;
+
+  const envoyer = async (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
+    setErreur('');
+    setAttente(true);
     try {
-      // Envoi du mot de passe tel quel (sans hachage côté client)
       await login(username.trim(), password);
-      navigate('/dashboard');
+      navigate('/dashboard', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Erreur de connexion');
-    } finally {
-      setLoading(false);
+      setErreur(messageErreur(err, 'Erreur de connexion.'));
+      setAttente(false);
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-slate-800 placeholder-slate-400 ' +
-    'transition duration-200 focus:border-[#3f86d0] focus:outline-none focus:ring-4 focus:ring-[#3f86d0]/20';
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-6 py-12">
-      <form
-        onSubmit={handleSubmit}
-        className="login-card-enter w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-lg"
-      >
-        {/* Logo circulaire en tête de la fenêtre de connexion */}
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="login-logo-pop rounded-full p-1 ring-4 ring-[#3f86d0]/20 shadow-md">
-            <img
-              src={logo}
-              alt="Logo CPFPT HINDA"
-              className="h-24 w-24 rounded-full object-cover"
-            />
+    <div className="grid min-h-screen bg-white lg:grid-cols-[1.1fr_1fr]">
+      <div className="relative hidden overflow-hidden bg-gradient-to-br from-nuit via-marine to-azur p-14 text-white lg:flex lg:flex-col lg:justify-end">
+        <div className="absolute -right-32 -top-32 size-[30rem] rounded-full border-[3rem] border-white/5" />
+        <div className="absolute -right-10 top-20 size-72 rounded-full border-[2rem] border-white/5" />
+        <img src={logo} alt="" className="mb-8 size-32 rounded-full shadow-2xl ring-8 ring-white/15" />
+        <h1 className="text-5xl font-extrabold tracking-tight">CPFPT HINDA</h1>
+        <p className="mt-3 max-w-md text-lg text-sky-100">Centre privé de formation professionnelle et technique</p>
+        <p className="mt-10 text-sm text-sky-200">SLM Pro · inscriptions, versements, notes et bulletins</p>
+      </div>
+      <div className="grid place-items-center p-6">
+        <form onSubmit={envoyer} className="page-entree w-full max-w-sm space-y-5">
+          <div className="text-center lg:text-left">
+            <img src={logo} alt="Logo CPFPT HINDA" className="mx-auto mb-5 size-24 rounded-full shadow-lg ring-4 ring-azur/20 lg:hidden" />
+            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Connexion</h2>
+            <p className="mt-1 text-sm text-slate-500">Entrez vos identifiants pour continuer</p>
           </div>
-          <h1 className="mt-4 text-2xl font-bold text-[#17406b]">Connexion</h1>
-          <p className="mt-1 text-sm text-slate-500">CPFPT HINDA</p>
-        </div>
-
-        {error && (
-          <p
-            role="alert"
-            className="login-shake mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          >
-            {error}
-          </p>
-        )}
-
-        <label htmlFor="username" className="mb-1.5 block text-sm font-semibold text-slate-700">
-          Nom d&apos;utilisateur
-        </label>
-        <input
-          id="username"
-          className={`${inputClass} mb-5`}
-          autoComplete="username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          required
-          autoFocus
-        />
-
-        <label htmlFor="password" className="mb-1.5 block text-sm font-semibold text-slate-700">
-          Mot de passe
-        </label>
-        <div className="relative mb-8">
-          <input
-            id="password"
-            type={showPassword ? 'text' : 'password'}
-            className={`${inputClass} pr-24`}
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            className="absolute inset-y-0 right-3 my-auto h-fit rounded px-2 py-1 text-sm font-semibold text-[#3f86d0] transition hover:bg-blue-50 hover:text-[#17406b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3f86d0]"
-          >
-            {showPassword ? 'Masquer' : 'Afficher'}
-          </button>
-        </div>
-
-        <button
-          className="w-full rounded-lg bg-[#17406b] px-4 py-3 font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-[#10304f] hover:shadow active:translate-y-0 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#c4923a]/50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
-          disabled={loading}
-        >
-          {loading ? 'Connexion en cours…' : 'Se connecter'}
-        </button>
-
-        <p className="mt-8 text-center text-xs text-slate-400">
-          © {new Date().getFullYear()} CPFPT HINDA
-        </p>
-      </form>
-
-      <style>{`
-        @keyframes loginCardEnter {
-          from {
-            opacity: 0;
-            transform: translateY(14px) scale(0.985);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-        }
-        @keyframes loginLogoPop {
-          0% {
-            opacity: 0;
-            transform: scale(0.75);
-          }
-          70% {
-            transform: scale(1.04);
-          }
-          100% {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-        @keyframes loginShake {
-          0%, 100% { transform: translateX(0); }
-          25% { transform: translateX(-5px); }
-          75% { transform: translateX(5px); }
-        }
-
-        .login-card-enter {
-          animation: loginCardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .login-logo-pop {
-          animation: loginLogoPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
-        }
-        .login-shake {
-          animation: loginShake 0.28s ease-in-out;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .login-card-enter,
-          .login-logo-pop,
-          .login-shake {
-            animation: none !important;
-          }
-        }
-      `}</style>
+          {erreur && <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><CircleAlert className="mt-0.5 size-4 shrink-0" />{erreur}</p>}
+          <label className="block"><span className="mb-1.5 block text-sm font-semibold text-slate-700">Nom d'utilisateur</span>
+            <span className="relative block"><UserRound className="absolute left-3.5 top-3.5 size-4.5 text-slate-400" /><input className="champ py-3 pl-10" autoComplete="username" autoFocus required value={username} onChange={(e) => setUsername(e.target.value)} /></span>
+          </label>
+          <label className="block"><span className="mb-1.5 block text-sm font-semibold text-slate-700">Mot de passe</span>
+            <span className="relative block"><LockKeyhole className="absolute left-3.5 top-3.5 size-4.5 text-slate-400" /><input type={visible ? 'text' : 'password'} className="champ px-10 py-3" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} className="absolute right-2 top-1.5 rounded-lg p-2 text-slate-400 hover:text-marine">{visible ? <EyeOff className="size-4.5" /> : <Eye className="size-4.5" />}</button></span>
+          </label>
+          <Bouton type="submit" ton="primaire" icone={LogIn} attente={attente} className="w-full py-3">Se connecter</Bouton>
+          <p className="text-center text-xs text-slate-400">© {ANNEE} CPFPT HINDA</p>
+        </form>
+      </div>
     </div>
   );
 }

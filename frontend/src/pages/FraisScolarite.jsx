@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { ANNEE_ACTUELLE, ANNEES } from '../utils/annees';
 import Toast from '../components/Toast';
 
 const API = '/api';
 const BASE_URL = `${API}/scolarite`;
 const NIVEAUX_URL = `${API}/inscription/niveaux`;
 
-const ANNEES_SCOLAIRES = [
-  '2027/2028',
-  '2026/2027',
-  '2025/2026',
-  '2024/2025',
-  '2023/2024',
-];
+const ANNEES_SCOLAIRES = ANNEES;
 
 const FORM_VIDE = {
-  annee_scolaire: '2026/2027',
+  annee_scolaire: ANNEE_ACTUELLE,
   niveau: '',
   frais: '',
   users: '',
@@ -40,7 +35,7 @@ export default function FraisScolarite() {
   const [toast, setToast] = useState(null);
   const showToast = (message, type = 'info') => setToast({ message, type });
 
-  const [annee, setAnnee] = useState('2026/2027');
+  const [annee, setAnnee] = useState(ANNEE_ACTUELLE);
   const [fraisList, setFraisList] = useState([]);
   const [niveauxDb, setNiveauxDb] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -112,7 +107,7 @@ export default function FraisScolarite() {
   const ouvrirAjout = () => {
     setModeEdition(false);
     setForm({
-      annee_scolaire: annee || ANNEES_SCOLAIRES[1] || '2026/2027',
+      annee_scolaire: annee || ANNEE_ACTUELLE,
       niveau: optionsNiveaux[0] || '',
       frais: '',
       users: currentUser,
@@ -167,7 +162,7 @@ export default function FraisScolarite() {
     try {
       if (modeEdition) {
         await axios.put(
-          `${BASE_URL}/${encodeURIComponent(anneeClean)}/${encodeURIComponent(niveauClean)}`,
+          `${BASE_URL}?${new URLSearchParams({ annee_scolaire: anneeClean, niveau: niveauClean })}`,
           { frais: fraisNum, users: userClean },
           auth
         );
@@ -208,7 +203,7 @@ export default function FraisScolarite() {
     setDeletingKey(key);
     try {
       await axios.delete(
-        `${BASE_URL}/${encodeURIComponent(row.annee_scolaire)}/${encodeURIComponent(row.niveau)}`,
+        `${BASE_URL}?${new URLSearchParams({ annee_scolaire: row.annee_scolaire, niveau: row.niveau })}`,
         auth
       );
       showToast('Scolarité supprimée.', 'success');
@@ -231,13 +226,13 @@ export default function FraisScolarite() {
     <div className="space-y-5">
       <Toast message={toast?.message} type={toast?.type} onClose={() => setToast(null)} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={annee}
             onChange={(e) => setAnnee(e.target.value)}
             aria-label="Filtrer par année scolaire"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium focus:border-[#17406b] focus:outline-none"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm font-medium focus:border-marine focus:outline-none"
           >
             <option value="">Toutes les années</option>
             {optionsAnnees.map((a) => (
@@ -251,7 +246,7 @@ export default function FraisScolarite() {
             type="button"
             onClick={() => chargerFrais(annee)}
             disabled={loading}
-            className="rounded-lg bg-[#17406b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f5288]"
+            className="rounded-lg bg-marine px-4 py-2 text-sm font-semibold text-white hover:bg-nuit"
           >
             {loading ? 'Chargement…' : 'Actualiser'}
           </button>
@@ -266,7 +261,7 @@ export default function FraisScolarite() {
         </button>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase text-slate-700">
@@ -328,7 +323,7 @@ export default function FraisScolarite() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-lg font-bold text-[#17406b]">
+              <h2 className="text-lg font-bold text-marine">
                 {modeEdition ? 'Modifier les frais' : 'Ajouter des frais de scolarité'}
               </h2>
               <button
@@ -351,7 +346,7 @@ export default function FraisScolarite() {
                   onChange={handleChange}
                   disabled={modeEdition}
                   required
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono disabled:bg-slate-100 disabled:text-slate-500"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm font-mono disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   {optionsAnnees.map((a) => (
                     <option key={a} value={a}>
@@ -371,7 +366,7 @@ export default function FraisScolarite() {
                   onChange={handleChange}
                   disabled={modeEdition}
                   required
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm disabled:bg-slate-100 disabled:text-slate-500"
                 >
                   <option value="">-- Sélectionner un niveau --</option>
                   {optionsNiveaux.map((niv) => (
@@ -394,7 +389,7 @@ export default function FraisScolarite() {
                   value={form.frais}
                   onChange={handleChange}
                   required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
                 />
               </div>
 
@@ -408,7 +403,7 @@ export default function FraisScolarite() {
                   value={form.users}
                   onChange={handleChange}
                   required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm font-mono"
                 />
               </div>
 
@@ -424,7 +419,7 @@ export default function FraisScolarite() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-[#17406b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#10304f] disabled:opacity-50"
+                  className="rounded-lg bg-marine px-4 py-2 text-sm font-semibold text-white hover:bg-nuit disabled:opacity-50"
                 >
                   {saving
                     ? 'Enregistrement…'

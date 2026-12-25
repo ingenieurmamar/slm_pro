@@ -2,14 +2,89 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <meta name="theme-color" content="#17406b" />
+    <meta name="theme-color" content="#0c2440" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SLM PRO CPFPT</title>
+    <title>SLM PRO · CPFPT HINDA</title>
+    <style>
+      /* Ouverture de 5 s : dans la page elle-même, pour s'afficher avant le chargement de l'application */
+      #ouverture { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; align-content: center; overflow: hidden; cursor: pointer; color: #fff; text-align: center;
+        background: radial-gradient(circle at 50% 40%, #24609c, #17406b 38%, #0c2440 78%); font-family: "Segoe UI", system-ui, sans-serif; transition: opacity .5s, transform .5s; }
+      #ouverture.fin { opacity: 0; transform: scale(1.06); pointer-events: none; }
+      .sans-ouverture #ouverture { display: none; }
+      #ouverture .fond { position: absolute; inset: 0; width: 100%; height: 100%; }
+      #ouverture .roue { transform-box: fill-box; transform-origin: center; fill: none; stroke: #fff; opacity: .07; animation: o-tour 22s linear infinite; }
+      #ouverture .roue.inv { animation-direction: reverse; animation-duration: 16s; }
+      #ouverture .scene { position: relative; width: min(62vw, 270px); aspect-ratio: 1; }
+      #ouverture .anneaux { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      #ouverture .a1 { fill: none; stroke: #c4923a; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: 50% 50%; animation: o-trace 1.5s .1s cubic-bezier(.6, 0, .2, 1) both; }
+      #ouverture .a2 { fill: none; stroke: #9fcbf5; stroke-width: 1.5; stroke-dasharray: 2 5; transform-origin: 50% 50%; animation: o-fondu .6s 1s both, o-tour 14s linear infinite; }
+      #ouverture .logo { position: absolute; inset: 13%; width: 74%; height: 74%; border-radius: 50%; box-shadow: 0 20px 60px #0008; animation: o-logo .9s .75s cubic-bezier(.2, 1.4, .4, 1) both, o-souffle 2.4s 1.8s ease-in-out infinite alternate; }
+      #ouverture .outil { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 15px; display: grid; place-items: center; background: #ffffff1c; border: 1px solid #ffffff38; animation: o-outil .8s cubic-bezier(.2, 1.3, .4, 1) both; }
+      #ouverture .outil svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      #ouverture h1 { margin: 40px 0 0; font-size: clamp(30px, 8vw, 48px); font-weight: 800; letter-spacing: .02em; display: flex; justify-content: center; }
+      #ouverture h1 span { display: inline-block; white-space: pre; animation: o-lettre .55s cubic-bezier(.2, 1.2, .4, 1) both; }
+      #ouverture p { margin: 10px 24px 0; font-size: 15px; color: #cfe4f8; animation: o-monte .6s 3s both; }
+      #ouverture .barre { margin: 30px auto 0; width: 190px; height: 4px; border-radius: 4px; background: #ffffff24; overflow: hidden; }
+      #ouverture .barre i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #9fcbf5, #c4923a); transform-origin: left; animation: o-barre 4.8s linear both; }
+      @keyframes o-tour { to { transform: rotate(360deg); } }
+      @keyframes o-trace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+      @keyframes o-fondu { from { opacity: 0; } }
+      @keyframes o-logo { from { opacity: 0; transform: scale(.2) rotate(-140deg); } }
+      @keyframes o-souffle { to { transform: scale(1.035); } }
+      @keyframes o-outil { from { opacity: 0; transform: translate(0, 0) scale(.2); } to { transform: translate(var(--x), var(--y)); } }
+      @keyframes o-lettre { from { opacity: 0; transform: translateY(34px) rotate(10deg); } }
+      @keyframes o-monte { from { opacity: 0; transform: translateY(12px); } }
+      @keyframes o-barre { from { transform: scaleX(0); } }
+      @media (prefers-reduced-motion: reduce) { #ouverture * { animation: none !important; } #ouverture .outil { transform: translate(var(--x), var(--y)); } }
+    </style>
+    <script>
+      // une fois par ouverture du logiciel (pas à chaque actualisation) ; un clic la passe
+      (function () {
+        var vue = false, fini = false;
+        try { vue = !!sessionStorage.getItem('slm_ouverture'); sessionStorage.setItem('slm_ouverture', '1'); } catch (e) { /* stockage bloqué */ }
+        if (vue || location.pathname.indexOf('/impression') === 0) document.documentElement.className += ' sans-ouverture';
+        window.fermerOuverture = function () {
+          var el = document.getElementById('ouverture');
+          if (fini || !el) return;
+          fini = true;
+          el.className = 'fin';
+          setTimeout(function () { el.remove(); }, 500);
+        };
+        setTimeout(window.fermerOuverture, vue ? 0 : 4500);
+      })();
+    </script>
   </head>
   <body>
+    <div id="ouverture" onclick="fermerOuverture()" aria-hidden="true">
+      <svg class="fond" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
+        <circle class="roue" cx="90" cy="130" r="120" stroke-width="46" stroke-dasharray="38 25" />
+        <circle class="roue inv" cx="730" cy="690" r="160" stroke-width="56" stroke-dasharray="48 36" />
+        <circle class="roue inv" cx="710" cy="110" r="70" stroke-width="30" stroke-dasharray="24 16" />
+        <circle class="roue" cx="80" cy="700" r="85" stroke-width="34" stroke-dasharray="28 20" />
+      </svg>
+      <div class="scene">
+        <svg class="anneaux" viewBox="0 0 200 200"><circle class="a1" cx="100" cy="100" r="86" pathLength="100" /><circle class="a2" cx="100" cy="100" r="97" /></svg>
+        <span class="outil" style="--x:-132px;--y:-76px;animation-delay:1.35s"><svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11.5V16c3 2.6 9 2.6 12 0v-4.500M22 9v6" /></svg></span>
+        <span class="outil" style="--x:132px;--y:-76px;animation-delay:1.5s"><svg viewBox="0 0 24 24"><path d="M14.500 6.500a4 4 0 0 1 5-4L17 5l2 2 2.500-2.500a4 4 0 0 1-5.500 5L7 18.500a2.100 2.100 0 0 1-3-3z" /></svg></span>
+        <span class="outil" style="--x:-132px;--y:76px;animation-delay:1.65s"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.700-5-2-9-2v14c4 0 7 .300 9 2 2-1.700 5-2 9-2V4c-4 0-7 .300-9 2zM12 6v14" /></svg></span>
+        <span class="outil" style="--x:132px;--y:76px;animation-delay:1.8s"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19zM14.500 6.500l3 3" /></svg></span>
+        <img class="logo" src="/icon-192.png" alt="" />
+      </div>
+      <h1 id="o-titre"></h1>
+      <p>Centre privé de formation professionnelle et technique</p>
+      <div class="barre"><i></i></div>
+    </div>
+    <script>
+      'CPFPT HINDA'.split('').forEach(function (l, i) {
+        var s = document.createElement('span');
+        s.textContent = l;
+        s.style.animationDelay = 2 + i * 0.07 + 's';
+        document.getElementById('o-titre').appendChild(s);
+      });
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

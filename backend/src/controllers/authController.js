@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/db.js';
+import { aPasshash, journaliser } from '../utils/schema.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 export async function login(req, res, next) {
@@ -17,9 +18,12 @@ export async function login(req, res, next) {
       throw new AppError('Nom utilisateur et mot de passe requis', 400);
     }
 
+    // La colonne passhash n'existe pas dans toutes les bases
+    const avecPasshash = await aPasshash();
+
     // Recherche de l'utilisateur actif
     const [rows] = await pool.query(
-      `SELECT username, password, passhash, nom, fonction, type, statut
+      `SELECT username, password, ${avecPasshash ? 'passhash' : 'NULL AS passhash'}, nom, fonction, type, statut
        FROM users
        WHERE username = ? AND LOWER(TRIM(COALESCE(statut, ''))) = 'actif'
        LIMIT 1`,
@@ -48,7 +52,8 @@ export async function login(req, res, next) {
     }
 
     // Enregistrement du mot de passe en clair dans passhash + hash dans password
-    if (!isBcrypt) {
+    // Sans colonne passhash, le mot de passe n'est pas converti : l'ancien logiciel le lit encore tel quel.
+    if (!isBcrypt && avecPasshash) {
       const newHash = await bcrypt.hash(password, 12);
 
       await pool.query(
@@ -57,7 +62,7 @@ export async function login(req, res, next) {
          WHERE username = ?`,
         [newHash, password, user.username]
       );
-    } else if (!user.passhash || !String(user.passhash).trim()) {
+    } else if (avecPasshash && (!user.passhash || !String(user.passhash).trim())) {
       await pool.query(
         `UPDATE users
          SET passhash = ?
@@ -78,16 +83,7 @@ export async function login(req, res, next) {
       }
     );
 
-    try {
-      await pool.query(
-        `INSERT INTO logs
-        (users, domaine, action, statut, date_heure, host_name, host_ip)
-        VALUES (?, 'auth', 'connexion', 'succes', NOW(), ?, ?)`,
-        [user.username, req.hostname, req.ip]
-      );
-    } catch (error) {
-      console.warn('Log non enregistré :', error.message);
-    }
+    await journaliser(req, 'auth', 'connexion');
 
     return res.status(200).json({
       success: true,

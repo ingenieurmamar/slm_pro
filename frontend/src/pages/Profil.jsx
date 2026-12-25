@@ -107,7 +107,7 @@ export default function Profil() {
 
   return (
     <div className="max-w-3xl mx-auto p-6 space-y-6">
-      <h1 className="text-2xl font-bold text-[#17406b]">Mon profil</h1>
+      <h1 className="text-2xl font-bold text-marine">Mon profil</h1>
 
       {erreur && (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -121,8 +121,8 @@ export default function Profil() {
       )}
 
       {/* Infos générales */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-semibold text-[#17406b]">Informations</h2>
+      <section className="rounded-2xl border border-slate-200 bg-white p-6">
+        <h2 className="mb-4 text-lg font-semibold text-marine">Informations</h2>
 
         <div className="mb-4 grid grid-cols-2 gap-3 text-sm text-slate-600">
           <div><span className="font-medium">Identifiant :</span> {profil?.username}</div>
@@ -138,7 +138,7 @@ export default function Profil() {
               type="text"
               value={infos.nom}
               onChange={(e) => setInfos({ ...infos, nom: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
           </div>
 
@@ -148,7 +148,7 @@ export default function Profil() {
               type="tel"
               value={infos.tel}
               onChange={(e) => setInfos({ ...infos, tel: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
           </div>
 
@@ -158,7 +158,7 @@ export default function Profil() {
               type="text"
               value={infos.fonction}
               onChange={(e) => setInfos({ ...infos, fonction: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
           </div>
 
@@ -169,14 +169,14 @@ export default function Profil() {
               value={infos.horaire}
               onChange={(e) => setInfos({ ...infos, horaire: e.target.value })}
               placeholder="ex : 07h-15h"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={savingInfo}
-            className="rounded-lg bg-[#17406b] px-4 py-2 font-semibold text-white hover:bg-[#1f5288] disabled:opacity-50"
+            className="rounded-lg bg-marine px-4 py-2 font-semibold text-white hover:bg-nuit disabled:opacity-50"
           >
             {savingInfo ? 'Enregistrement…' : 'Enregistrer'}
           </button>
@@ -184,8 +184,8 @@ export default function Profil() {
       </section>
 
       {/* Changement de mot de passe */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-semibold text-[#17406b]">Changer le mot de passe</h2>
+      <section className="rounded-2xl border border-slate-200 bg-white p-6">
+        <h2 className="mb-4 text-lg font-semibold text-marine">Changer le mot de passe</h2>
 
         <form onSubmit={handlePassword} className="space-y-4">
           <div>
@@ -197,7 +197,7 @@ export default function Profil() {
               value={pwd.oldPassword}
               onChange={(e) => setPwd({ ...pwd, oldPassword: e.target.value })}
               required
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
           </div>
 
@@ -211,7 +211,7 @@ export default function Profil() {
               onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
               required
               minLength={6}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
             <p className="mt-1 text-xs text-slate-500">Au moins 6 caractères.</p>
           </div>
@@ -225,7 +225,7 @@ export default function Profil() {
               value={pwd.confirmPassword}
               onChange={(e) => setPwd({ ...pwd, confirmPassword: e.target.value })}
               required
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#3f86d0] focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 focus:border-[#3f86d0] focus:outline-none"
             />
           </div>
 
