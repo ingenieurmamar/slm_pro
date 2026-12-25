@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { ANNEE_COURANTE } from '../utils/annees';
 import Toast from '../components/Toast';
 import EnteteImpression from '../components/EnteteImpression';
 
 const API = '/api';
 
 const ANNEE_DEBUT = 2024;
-const ANNEE_COURANTE = 2026;
 
 const ANNEES_PAR_DEFAUT = Array.from(
   { length: ANNEE_COURANTE - ANNEE_DEBUT + 1 },
@@ -389,7 +389,7 @@ export default function ReleveNotes() {
 
       <style>{`
         @media print {
-          aside, header, .no-print {
+          aside, main > header, .no-print {
             display: none !important;
           }
           body, main {
@@ -406,18 +406,18 @@ export default function ReleveNotes() {
       {/* Formulaire de paramètres */}
       <form
         onSubmit={handleGenerer}
-        className="no-print rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="no-print rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-[#17406b]">
+            <h2 className="text-base font-bold text-marine">
               Paramètres du relevé de notes
             </h2>
             <p className="text-xs text-slate-500">
               {chargementFiltres ? (
                 <Spinner label="Chargement rapide des listes…" />
               ) : (
-                'Chargement groupé depuis composant & matières issues de la répartition.'
+                'Relevé vierge ou avec les notes déjà saisies'
               )}
             </p>
           </div>
@@ -426,7 +426,7 @@ export default function ReleveNotes() {
             <button
               type="button"
               onClick={handleImprimer}
-              className="rounded-lg border border-[#17406b] bg-white px-4 py-1.5 text-sm font-semibold text-[#17406b] transition hover:bg-blue-50"
+              className="rounded-lg border border-marine bg-white px-4 py-1.5 text-sm font-semibold text-marine transition hover:bg-blue-50"
             >
               Imprimer le relevé
             </button>
@@ -443,7 +443,7 @@ export default function ReleveNotes() {
               value={filtres.annee_scolaire}
               onChange={handleAnneeChange}
               required
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none"
             >
               <option value="">— Choisir année scolaire —</option>
               {annees.map((a) => (
@@ -464,7 +464,7 @@ export default function ReleveNotes() {
               onChange={handleClasseChange}
               required
               disabled={!filtres.annee_scolaire}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
             >
               <option value="">— Choisir classe ({classes.length}) —</option>
               {classes.map((c) => (
@@ -485,7 +485,7 @@ export default function ReleveNotes() {
               onChange={handleChange}
               required
               disabled={!filtres.classe || matieres.length === 0}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
             >
               <option value="">
                 {filtres.classe
@@ -509,7 +509,7 @@ export default function ReleveNotes() {
               value={filtres.semestre}
               onChange={handleChange}
               required
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none"
             >
               {SEMESTRES.map((s) => (
                 <option key={s} value={s}>
@@ -528,7 +528,7 @@ export default function ReleveNotes() {
               value={filtres.mode_releve}
               onChange={handleChange}
               required
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none"
             >
               {MODES_RELEVE.map((m) => (
                 <option key={m.value} value={m.value}>
@@ -543,7 +543,7 @@ export default function ReleveNotes() {
           <button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-[#17406b] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#10304f] disabled:opacity-50"
+            className="rounded-lg bg-marine px-5 py-2 text-sm font-semibold text-white transition hover:bg-nuit disabled:opacity-50"
           >
             {loading ? <Spinner label="Génération…" /> : 'Générer le relevé'}
           </button>
@@ -552,7 +552,7 @@ export default function ReleveNotes() {
 
       {/* Aperçu du relevé de notes */}
       {releve && (
-        <div className="releve-print-sheet overflow-x-auto rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="releve-print-sheet overflow-x-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <EnteteImpression logoMaxHeight="76px" className="mb-4 pb-2" />
 
           <div className="mb-4 text-center">

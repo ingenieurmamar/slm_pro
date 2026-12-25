@@ -31,6 +31,10 @@ export function estAdmin(user) {
 // ------------------------------------------------------------
 // Middleware d'authentification (JWT + compte actif)
 // ------------------------------------------------------------
+export function requireAdmin(req, res, next) {
+  next(estAdmin(req.user) ? undefined : new AppError("Action réservée à l'administrateur.", 403));
+}
+
 export async function authenticate(req, res, next) {
   try {
     const header = req.headers.authorization;
@@ -68,7 +72,11 @@ export async function authenticate(req, res, next) {
 // Convention de la table droit : autorise = 0 → autorisé
 //                                autorise = -1 → refusé
 // ------------------------------------------------------------
+const cleDomaine = (d) => normaliser(d).replace(/s$/, ''); // « Note » = « notes », « Matière » = « matieres »
+
+/** @param {string|string[]} domaine un domaine, ou plusieurs dont un seul suffit */
 export function requireDroit(domaine) {
+  const voulus = new Set([].concat(domaine).map(cleDomaine));
   return async (req, res, next) => {
     try {
       // 1. Admin = accès total
@@ -76,12 +84,12 @@ export function requireDroit(domaine) {
 
       // 2. Sinon : vérifier la table droit
       const [rows] = await pool.query(
-        'SELECT autorise FROM droit WHERE TRIM(users) = ? AND TRIM(domaine) = ?',
-        [String(req.user.username).trim(), String(domaine).trim()]
+        'SELECT domaine FROM droit WHERE TRIM(users) = ? AND autorise = 0',
+        [String(req.user.username).trim()]
       );
 
-      if (!rows.length || Number(rows[0].autorise) !== 0) {
-        throw new AppError('Acces refuse', 403);
+      if (!rows.some((r) => voulus.has(cleDomaine(r.domaine)))) {
+        throw new AppError("Accès refusé : demandez ce droit à l'administrateur.", 403);
       }
       next();
     } catch (err) {

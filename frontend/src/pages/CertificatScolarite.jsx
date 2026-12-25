@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { dateNaissance } from '../utils/api';
 import Toast from '../components/Toast';
 import EnteteImpression from '../components/EnteteImpression';
 
@@ -448,7 +449,7 @@ export default function CertificatScolarite() {
     certificat?.fonction || options.entete?.fonction || 'Le Directeur';
 
   const dateNaissanceAff = String(certificat?.date_naissance ?? '').trim()
-    ? String(certificat.date_naissance).trim()
+    ? dateNaissance(certificat.date_naissance)
     : DATE_NAISSANCE_VIDE;
 
   const lieuNaissanceAff = String(certificat?.lieu_naissance ?? '').trim()
@@ -465,7 +466,7 @@ export default function CertificatScolarite() {
 
       <style>{`
         @media print {
-          aside, header, .no-print {
+          aside, main > header, .no-print {
             display: none !important;
           }
           body, main {
@@ -482,12 +483,12 @@ export default function CertificatScolarite() {
 
       <form
         onSubmit={handleGenerer}
-        className="no-print rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="no-print rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-[#17406b]">
-              Certificat de scolarité (tables composant &amp; classe)
+            <h2 className="text-base font-bold text-marine">
+              Certificat de scolarité
             </h2>
             <p className="text-xs text-slate-500">
               {chargementStep ? (
@@ -525,7 +526,7 @@ export default function CertificatScolarite() {
                 onBlur={handleAnneeBlur}
                 placeholder="Saisir ou choisir l'année scolaire"
                 required
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
               />
               <datalist id="liste-annees-cert">
                 {options.annees.map((a) => (
@@ -548,7 +549,7 @@ export default function CertificatScolarite() {
                 placeholder="Saisir ou choisir la classe"
                 required
                 disabled={verrouille || !filtres.annee_scolaire}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
               />
               <datalist id="liste-classes-cert">
                 {options.classes.map((c) => (
@@ -567,7 +568,7 @@ export default function CertificatScolarite() {
                 onChange={handleSelectEleve}
                 required
                 disabled={verrouille || !filtres.classe}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
               >
                 <option value="">
                   -- Choisir matricule — nom ({options.eleves.length}) --
@@ -596,7 +597,7 @@ export default function CertificatScolarite() {
                 name="type_obs"
                 value={filtres.type_obs}
                 onChange={handleChange}
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
               >
                 <option value="frequente">
                   Fréquente la classe de ({filtres.classe || 'ClasseActuelle'})
@@ -623,7 +624,7 @@ export default function CertificatScolarite() {
                   onChange={handleChange}
                   placeholder="Classe suivante"
                   required
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
                 />
               </div>
             )}
@@ -639,7 +640,7 @@ export default function CertificatScolarite() {
                   value={filtres.observations}
                   onChange={handleChange}
                   placeholder="Saisir l'observation..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-[#17406b] focus:outline-none disabled:bg-slate-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-marine focus:outline-none disabled:bg-slate-100"
                 />
               </div>
             )}
@@ -658,7 +659,7 @@ export default function CertificatScolarite() {
             <button
               type="submit"
               disabled={verrouille}
-              className="rounded-lg bg-[#17406b] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#10304f] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-marine px-5 py-2 text-sm font-semibold text-white transition hover:bg-nuit disabled:cursor-not-allowed disabled:opacity-50"
             >
               {verrouille ? (
                 <Spinner label={chargementStep || 'Génération…'} />

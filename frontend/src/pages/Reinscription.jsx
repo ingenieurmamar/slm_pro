@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { ANNEE_COURANTE } from '../utils/annees';
 import Toast from '../components/Toast';
 
 const API = '/api';
 const ANNEE_DEBUT = 2024;
-const ANNEE_COURANTE = 2026;
 const ANNEES_SCOLAIRES = Array.from(
   { length: ANNEE_COURANTE - ANNEE_DEBUT + 2 },
   (_, i) => {
@@ -26,11 +26,11 @@ export default function Reinscription() {
   const [eleves, setEleves] = useState([]);
 
   const [idSite, setIdSite] = useState('');
-  const [anneeOrigine, setAnneeOrigine] = useState('2025/2026');
+  const [anneeOrigine, setAnneeOrigine] = useState(`${ANNEE_COURANTE - 1}/${ANNEE_COURANTE}`);
   const [classeOrigine, setClasseOrigine] = useState('');
 
   const [matricule, setMatricule] = useState('');
-  const [anneeCible, setAnneeCible] = useState('2026/2027');
+  const [anneeCible, setAnneeCible] = useState(`${ANNEE_COURANTE}/${ANNEE_COURANTE + 1}`);
   const [niveauCible, setNiveauCible] = useState('');
   const [classeCible, setClasseCible] = useState('');
   const [redoubleAnt, setRedoubleAnt] = useState('Non');
@@ -118,15 +118,15 @@ export default function Reinscription() {
     <div className="space-y-6">
       <Toast message={toast?.message} type={toast?.type} onClose={() => setToast(null)} />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-bold uppercase text-[#17406b]">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold uppercase text-marine">
           Rechercher un élève inscrit
         </h2>
         <div className="grid gap-3 sm:grid-cols-4">
           <select
             value={idSite}
             onChange={(e) => setIdSite(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
           >
             <option value="">— Site —</option>
             {sites.map((s) => (
@@ -137,7 +137,7 @@ export default function Reinscription() {
           <select
             value={anneeOrigine}
             onChange={(e) => setAnneeOrigine(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
           >
             {ANNEES_SCOLAIRES.map((a) => (
               <option key={a} value={a}>{a}</option>
@@ -147,18 +147,18 @@ export default function Reinscription() {
           <select
             value={classeOrigine}
             onChange={(e) => setClasseOrigine(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
           >
             <option value="">Toutes classes</option>
             {classes.map((c) => (
-              <option key={c.classe} value={c.classe}>{c.classe}</option>
+              <option key={`${c.classe}-${c.niveau}`} value={c.classe}>{c.classe}</option>
             ))}
           </select>
 
           <button
             type="button"
             onClick={chargerEleves}
-            className="rounded-lg bg-[#17406b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1f5288]"
+            className="rounded-lg bg-marine px-4 py-2 text-sm font-semibold text-white hover:bg-nuit"
           >
             Charger la liste
           </button>
@@ -187,7 +187,7 @@ export default function Reinscription() {
                       <button
                         type="button"
                         onClick={() => selectionnerEleve(el)}
-                        className="rounded border border-[#17406b] px-2 py-0.5 text-[#17406b] hover:bg-slate-50"
+                        className="rounded border border-marine px-2 py-0.5 text-marine hover:bg-slate-50"
                       >
                         Sélectionner
                       </button>
@@ -202,9 +202,9 @@ export default function Reinscription() {
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       >
-        <h2 className="mb-3 text-sm font-bold uppercase text-[#17406b]">
+        <h2 className="mb-3 text-sm font-bold uppercase text-marine">
           Valider la réinscription
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -214,7 +214,7 @@ export default function Reinscription() {
               type="text"
               value={matricule}
               onChange={(e) => setMatricule(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
               required
             />
           </div>
@@ -224,7 +224,7 @@ export default function Reinscription() {
             <select
               value={anneeCible}
               onChange={(e) => setAnneeCible(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
             >
               {ANNEES_SCOLAIRES.map((a) => (
                 <option key={a} value={a}>{a}</option>
@@ -237,7 +237,7 @@ export default function Reinscription() {
             <select
               value={niveauCible}
               onChange={(e) => setNiveauCible(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
               required
             >
               <option value="">— Niveau —</option>
@@ -252,12 +252,12 @@ export default function Reinscription() {
             <select
               value={classeCible}
               onChange={(e) => setClasseCible(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
               required
             >
               <option value="">— Classe —</option>
               {classes.map((c) => (
-                <option key={c.classe} value={c.classe}>{c.classe}</option>
+                <option key={`${c.classe}-${c.niveau}`} value={c.classe}>{c.classe}</option>
               ))}
             </select>
           </div>
@@ -267,7 +267,7 @@ export default function Reinscription() {
             <select
               value={redoubleAnt}
               onChange={(e) => setRedoubleAnt(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
             >
               <option value="Non">Non</option>
               <option value="Oui">Oui</option>
@@ -281,7 +281,7 @@ export default function Reinscription() {
                 type="text"
                 value={classeRedouble}
                 onChange={(e) => setClasseRedouble(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 transition focus:border-azur focus:outline-none focus:ring-4 focus:ring-azur/15 text-sm"
               />
             </div>
           )}
@@ -291,7 +291,7 @@ export default function Reinscription() {
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-[#17406b] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1f5288] disabled:opacity-50"
+            className="rounded-lg bg-marine px-5 py-2 text-sm font-semibold text-white hover:bg-nuit disabled:opacity-50"
           >
             {saving ? 'Enregistrement…' : 'Enregistrer la réinscription'}
           </button>

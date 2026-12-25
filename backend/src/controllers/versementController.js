@@ -1,210 +1,243 @@
 import { pool } from '../config/db.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { journaliser } from '../utils/schema.js';
+import { chargerEleve, ordinal, situation, synchroniser } from '../utils/solde.js';
 
-// GET /api/versements/operations?matricule=...&annee=...&id_site=...
-export async function listerOperationsVersement(req, res, next) {
+const txt = (v) => String(v ?? '').trim();
+const fcfa = (n) => `${Number(n || 0).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} F`;
+
+function lireMontant(v) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new AppError('Le montant versé doit être un entier strictement positif.', 400);
+  }
+  return n;
+}
+
+function lireDate(v) {
+  const s = txt(v);
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new AppError('Date de versement invalide.', 400);
+  return s;
+}
+
+/** Date et heure du Niger, quel que soit le fuseau du serveur. */
+function maintenant() {
+  const [date, heure] = new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Niamey' }).split(' ');
+  return { date, heure };
+}
+
+/** Une seule écriture de versement à la fois : numéros uniques et pas de double paiement. */
+async function transaction(action) {
+  const conn = await pool.getConnection();
+  let verrou = false;
   try {
-    const { matricule, annee, annee_scolaire, id_site } = req.query;
-    const anneeFiltre = annee_scolaire ?? annee;
-    const conditions = [];
-    const params = [];
+    const [[r]] = await conn.query("SELECT GET_LOCK('slm_versement', 10) AS ok");
+    verrou = Number(r.ok) === 1;
+    if (!verrou) throw new AppError('Un autre versement est en cours : réessayez.', 409);
+    await conn.beginTransaction();
+    const resultat = await action(conn);
+    await conn.commit();
+    return resultat;
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    if (verrou) await conn.query("SELECT RELEASE_LOCK('slm_versement')").catch(() => {});
+    conn.release();
+  }
+}
 
-    if (matricule && String(matricule).trim()) {
-      conditions.push('matricule = ?');
-      params.push(String(matricule).trim());
-    }
-    if (anneeFiltre && String(anneeFiltre).trim()) {
-      conditions.push('annee_scolaire = ?');
-      params.push(String(anneeFiltre).trim());
-    }
-    if (id_site && String(id_site).trim()) {
-      conditions.push('id_site = ?');
-      params.push(String(id_site).trim());
-    }
+// GET /api/versements/eleves?annee=&id_site=&classe= : tous les élèves avec leur situation réelle
+export async function listerElevesVersement(req, res, next) {
+  try {
+    const annee = txt(req.query.annee_scolaire ?? req.query.annee);
+    const site = txt(req.query.id_site);
+    const classe = txt(req.query.classe);
+    if (!annee) throw new AppError("L'année scolaire est obligatoire.", 400);
 
-    let sql = `
-      SELECT
-        matricule, annee_scolaire, id, type_verse, date_verse,
-        montant_verse, frais_scolarite, classe, users, solde_ant,
-        num, valide, id_site, heure_verse
-      FROM versement
-    `;
-    if (conditions.length > 0) {
-      sql += ` WHERE ${conditions.join(' AND ')}`;
-    }
-    sql += ` ORDER BY date_verse DESC, id DESC`;
+    const cond = ['TRIM(c.annee_scolaire) = ?'];
+    const params = [annee];
+    if (site) { cond.push('TRIM(c.id_site) = ?'); params.push(site); }
+    if (classe) { cond.push('TRIM(c.classe) = ?'); params.push(classe); }
 
-    const [rows] = await pool.query(sql, params);
-    return res.status(200).json(rows);
+    const [[eleves], [ops], [recaps], [tarifs]] = await Promise.all([
+      pool.query(
+        `SELECT c.id, c.matricule, c.nom, c.genre, c.classe, c.niveau, c.annee_scolaire, c.id_site, c.tel, c.frais, c.statut
+         FROM composant c WHERE ${cond.join(' AND ')} ORDER BY c.classe, c.nom`, params),
+      pool.query(
+        `SELECT matricule, id_site, montant_verse, date_verse FROM versement
+         WHERE TRIM(annee_scolaire) = ? ORDER BY date_verse, num, id`, [annee]),
+      pool.query('SELECT matricule, id_site, total_verse FROM recap WHERE TRIM(annee_scolaire) = ?', [annee]),
+      pool.query('SELECT niveau, frais FROM scolarite WHERE TRIM(annee_scolaire) = ?', [annee]),
+    ]);
+
+    const k = (r) => `${txt(r.matricule)}|${txt(r.id_site)}`.toLowerCase();
+    const parEleve = new Map();
+    for (const o of ops) {
+      if (!parEleve.has(k(o))) parEleve.set(k(o), []);
+      parEleve.get(k(o)).push(o);
+    }
+    const recapTotal = new Map(recaps.map((r) => [k(r), Number(r.total_verse) || 0]));
+    const tarif = new Map(tarifs.map((t) => [txt(t.niveau).toLowerCase(), Number(t.frais) || 0]));
+
+    res.json(eleves.map((e) => {
+      const liste = parEleve.get(k(e)) || [];
+      const montants = liste.map((o) => Number(o.montant_verse) || 0);
+      const detail = montants.reduce((a, b) => a + b, 0);
+      const verse = Math.max(detail, recapTotal.get(k(e)) || 0);
+      const frais = Number(e.frais) || tarif.get(txt(e.niveau).toLowerCase()) || 0;
+      return {
+        ...e,
+        frais,
+        versements: montants,
+        nb_versements: liste.length,
+        dernier_versement: liste.at(-1)?.date_verse || null,
+        report: verse - detail,
+        total_verse: verse,
+        solde: Math.max(0, frais - verse),
+        trop_percu: Math.max(0, verse - frais),
+        taux: frais > 0 ? Number(Math.min(100, (verse / frais) * 100).toFixed(1)) : 0,
+      };
+    }));
   } catch (err) {
     next(err);
   }
 }
 
-// POST /api/versements
+// GET /api/versements/operations?matricule=...&annee=...&id_site=...
+export async function listerOperationsVersement(req, res, next) {
+  try {
+    const { matricule, annee, annee_scolaire, id_site } = req.query;
+    const cond = [];
+    const params = [];
+    for (const [col, val] of [['matricule', matricule], ['annee_scolaire', annee_scolaire ?? annee], ['id_site', id_site]]) {
+      if (txt(val)) { cond.push(`TRIM(${col}) = ?`); params.push(txt(val)); }
+    }
+    const [rows] = await pool.query(
+      `SELECT * FROM versement${cond.length ? ` WHERE ${cond.join(' AND ')}` : ''}
+       ORDER BY date_verse ASC, num ASC, id ASC`, params);
+
+    // reste avant / après chaque versement, dans l'ordre des paiements
+    if (txt(matricule) && txt(annee_scolaire ?? annee)) {
+      const conn = await pool.getConnection();
+      try {
+        const eleve = await chargerEleve(conn, { matricule, annee: annee_scolaire ?? annee, site: id_site });
+        const s = await situation(conn, eleve);
+        let cumul = s.report;
+        rows.forEach((r, i) => {
+          r.rang = i + 1;
+          r.frais = s.frais;
+          r.reste_avant = Math.max(0, s.frais - cumul);
+          cumul += Number(r.montant_verse) || 0;
+          r.reste_apres = Math.max(0, s.frais - cumul);
+        });
+      } catch (err) {
+        if (!(err instanceof AppError)) throw err; // élève supprimé : on montre quand même les versements
+      } finally {
+        conn.release();
+      }
+    }
+    res.json(rows.reverse());
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/versements : autant de versements que nécessaire, jusqu'à solder la scolarité
 export async function creerVersement(req, res, next) {
   try {
-    const {
-      matricule,
-      annee_scolaire,
-      type_verse,
-      date_verse,
-      montant_verse,
-      frais_scolarite,
-      classe,
-      users,
-      solde_ant,
-      valide = 1,
-      id_site,
-      heure_verse,
-    } = req.body;
-
-    const matClean = String(matricule || '').trim();
-    const anneeClean = String(annee_scolaire || '').trim();
-    const typeClean = String(type_verse || 'Espèces').trim();
-    const classeClean = String(classe || '').trim();
-    const siteClean = String(id_site || '').trim();
-    const userClean = String(users || req.user?.username || '').trim();
-    const montantNum = Number(montant_verse);
-
-    if (!matClean || !anneeClean || !siteClean) {
-      throw new AppError('Le matricule, l’année scolaire et le site sont obligatoires.', 400);
+    const { matricule, id_site } = req.body;
+    const annee = txt(req.body.annee_scolaire);
+    if (!txt(matricule) || !annee) {
+      throw new AppError('Le matricule et l’année scolaire sont obligatoires.', 400);
     }
-    if (!Number.isFinite(montantNum) || montantNum <= 0 || !Number.isInteger(montantNum)) {
-      throw new AppError('Le montant versé doit être un entier strictement positif.', 400);
-    }
-    if (!userClean) {
-      throw new AppError("L'utilisateur (users) est obligatoire.", 400);
-    }
+    const montant = lireMontant(req.body.montant_verse);
+    const date = lireDate(req.body.date_verse);
 
-    const [maxRows] = await pool.query(
-      'SELECT COALESCE(MAX(id), 0) AS maxId, COALESCE(MAX(num), 0) AS maxNum FROM versement'
-    );
-    const nextId = Number(maxRows[0].maxId) + 1;
-    const nextNum = Number(maxRows[0].maxNum) + 1;
+    const r = await transaction(async (conn) => {
+      const eleve = await chargerEleve(conn, { matricule, annee, site: txt(id_site) });
+      const s = await situation(conn, eleve);
+      if (s.frais <= 0) {
+        throw new AppError(`Aucun frais de scolarité défini pour ${eleve.niveau} en ${annee} : saisissez-le d'abord dans « Frais scolarité ».`, 400);
+      }
+      if (s.reste <= 0) throw new AppError('La scolarité de cet élève est déjà soldée.', 409);
+      if (montant > s.reste) {
+        throw new AppError(`Montant trop élevé : il reste ${fcfa(s.reste)} à payer.`, 400);
+      }
 
-    // Récupère les frais de scolarité si non fournis
-    let fraisNum = Number(frais_scolarite);
-    if (!Number.isFinite(fraisNum) || fraisNum < 0) {
-      const [scolRows] = await pool.query(
-        `SELECT s.frais
-         FROM scolarite s
-         INNER JOIN classe c ON c.niveau = s.niveau
-         WHERE s.annee_scolaire = ? AND c.classe = ?
-         LIMIT 1`,
-        [anneeClean, classeClean]
-      );
-      fraisNum = scolRows.length > 0 ? Number(scolRows[0].frais) : 0;
-    }
+      const [[max]] = await conn.query('SELECT COALESCE(MAX(id), 0) AS id, COALESCE(MAX(num), 0) AS num FROM versement');
+      const t = maintenant();
+      const ligne = {
+        matricule: eleve.matricule,
+        annee_scolaire: eleve.annee_scolaire,
+        id: Number(max.id) + 1,
+        type_verse: (txt(req.body.type_verse) || (montant === s.reste ? 'Solde' : ordinal(s.operations.length + 1))).slice(0, 50),
+        date_verse: date || t.date,
+        montant_verse: montant,
+        frais_scolarite: s.frais,
+        classe: eleve.classe,
+        users: req.user.username, // toujours l'utilisateur connecté
+        solde_ant: s.reste,
+        num: Number(max.num) + 1,
+        valide: 1,
+        id_site: eleve.id_site,
+        heure_verse: t.heure,
+      };
+      await conn.query('INSERT INTO versement SET ?', [ligne]);
+      const etat = await synchroniser(conn, eleve, { report: s.report, frais: s.frais, utilisateur: req.user.username });
+      return { ligne: { ...ligne, nom: eleve.nom, reste_avant: s.reste, reste_apres: etat.solde }, etat };
+    });
 
-    // Calcule le solde antérieur si non fourni
-    let soldeAntNum = Number(solde_ant);
-    if (!Number.isFinite(soldeAntNum)) {
-      const [sumRows] = await pool.query(
-        `SELECT COALESCE(SUM(montant_verse), 0) AS totalVerse
-         FROM versement
-         WHERE matricule = ? AND annee_scolaire = ?`,
-        [matClean, anneeClean]
-      );
-      soldeAntNum = Math.max(0, fraisNum - Number(sumRows[0].totalVerse));
-    }
-
-    const now = new Date();
-    const dateSql =
-      date_verse && String(date_verse).trim()
-        ? String(date_verse).trim()
-        : now.toISOString().slice(0, 10);
-    const heureSql =
-      heure_verse && String(heure_verse).trim()
-        ? String(heure_verse).trim()
-        : now.toTimeString().slice(0, 8);
-
-    const payload = {
-      matricule: matClean,
-      annee_scolaire: anneeClean,
-      id: nextId,
-      type_verse: typeClean,
-      date_verse: dateSql,
-      montant_verse: montantNum,
-      frais_scolarite: fraisNum,
-      classe: classeClean || '—',
-      users: userClean,
-      solde_ant: soldeAntNum,
-      num: nextNum,
-      valide: Number(valide) ? 1 : 0,
-      id_site: siteClean,
-      heure_verse: heureSql,
-    };
-
-    await pool.query(
-      `INSERT INTO versement (
-        matricule, annee_scolaire, id, type_verse, date_verse,
-        montant_verse, frais_scolarite, classe, users, solde_ant,
-        num, valide, id_site, heure_verse
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        payload.matricule,
-        payload.annee_scolaire,
-        payload.id,
-        payload.type_verse,
-        payload.date_verse,
-        payload.montant_verse,
-        payload.frais_scolarite,
-        payload.classe,
-        payload.users,
-        payload.solde_ant,
-        payload.num,
-        payload.valide,
-        payload.id_site,
-        payload.heure_verse,
-      ]
-    );
-
-    return res.status(201).json({
-      message: 'Versement enregistré avec succès.',
-      data: payload,
+    await journaliser(req, 'versement', `Versement ${r.ligne.num} : ${montant} F, ${r.ligne.matricule} (${annee})`);
+    res.status(201).json({
+      message: r.etat.solde === 0 ? 'Versement enregistré : scolarité soldée.' : `Versement enregistré. Reste à payer : ${fcfa(r.etat.solde)}.`,
+      data: r.ligne,
+      etat: r.etat,
     });
   } catch (err) {
     next(err);
   }
 }
 
+/** Dans la base d'origine, `versement.id` n'est pas unique : on refuse d'agir si la ligne visée est ambiguë. */
+async function trouverVersement(conn, req) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) throw new AppError('Identifiant de versement invalide.', 400);
+  const src = { ...req.query, ...req.body };
+  const cond = ['id = ?'];
+  const params = [id];
+  if (src.num !== undefined && txt(src.num) !== '') { cond.push('num = ?'); params.push(Number(src.num)); }
+  for (const col of ['matricule', 'annee_scolaire', 'id_site']) {
+    if (txt(src[col])) { cond.push(`TRIM(${col}) = ?`); params.push(txt(src[col])); }
+  }
+  const [rows] = await conn.query(`SELECT * FROM versement WHERE ${cond.join(' AND ')} FOR UPDATE`, params);
+  if (!rows.length) throw new AppError('Versement introuvable.', 404);
+  if (rows.length > 1) throw new AppError('Plusieurs versements portent ce numéro : ouvrez l’état de l’élève pour choisir.', 409);
+  return { v: rows[0], where: cond.join(' AND '), params };
+}
+
 // PUT /api/versements/:id
 export async function modifierVersement(req, res, next) {
   try {
-    const targetId = Number(req.params.id);
-    if (!Number.isInteger(targetId) || targetId <= 0) {
-      throw new AppError('Identifiant de versement invalide.', 400);
-    }
-
-    const { type_verse, date_verse, montant_verse, valide, users } = req.body;
-    const montantNum = Number(montant_verse);
-    if (!Number.isFinite(montantNum) || montantNum <= 0 || !Number.isInteger(montantNum)) {
-      throw new AppError('Le montant versé doit être un entier strictement positif.', 400);
-    }
-
-    const [exist] = await pool.query('SELECT id FROM versement WHERE id = ? LIMIT 1', [targetId]);
-    if (exist.length === 0) {
-      throw new AppError('Versement introuvable.', 404);
-    }
-
-    const typeClean = String(type_verse || 'Espèces').trim();
-    const dateClean = String(date_verse || '').trim();
-    const userClean = String(users || req.user?.username || '').trim();
-    const valideNum = valide === undefined ? 1 : Number(valide) ? 1 : 0;
-
-    await pool.query(
-      `UPDATE versement
-       SET type_verse = ?,
-           date_verse = COALESCE(NULLIF(?, ''), date_verse),
-           montant_verse = ?,
-           valide = ?,
-           users = COALESCE(NULLIF(?, ''), users)
-       WHERE id = ?`,
-      [typeClean, dateClean, montantNum, valideNum, userClean, targetId]
-    );
-
-    return res.status(200).json({ message: 'Versement mis à jour avec succès.' });
+    const montant = lireMontant(req.body.montant_verse);
+    const date = lireDate(req.body.date_verse);
+    const r = await transaction(async (conn) => {
+      const { v, where, params } = await trouverVersement(conn, req);
+      const eleve = await chargerEleve(conn, { matricule: v.matricule, annee: v.annee_scolaire, site: v.id_site });
+      const s = await situation(conn, eleve);
+      const max = Math.max(s.frais - (s.verse - Number(v.montant_verse)), 0);
+      if (montant > max && montant > Number(v.montant_verse)) {
+        throw new AppError(`Montant trop élevé : ${fcfa(max)} au maximum pour ce versement.`, 400);
+      }
+      await conn.query(
+        `UPDATE versement SET montant_verse = ?, type_verse = ?, date_verse = ? WHERE ${where}`,
+        [montant, (txt(req.body.type_verse) || v.type_verse).slice(0, 50), date || v.date_verse, ...params]
+      );
+      return { v, etat: await synchroniser(conn, eleve, { report: s.report, frais: s.frais, utilisateur: req.user.username }) };
+    });
+    await journaliser(req, 'versement', `Versement ${r.v.num} (${r.v.matricule}) modifié : ${r.v.montant_verse} F -> ${montant} F`);
+    res.json({ message: 'Versement mis à jour.', etat: r.etat });
   } catch (err) {
     next(err);
   }
@@ -213,74 +246,23 @@ export async function modifierVersement(req, res, next) {
 // DELETE /api/versements/:id
 export async function supprimerVersement(req, res, next) {
   try {
-    const targetId = Number(req.params.id);
-    if (!Number.isInteger(targetId) || targetId <= 0) {
-      throw new AppError('Identifiant de versement invalide.', 400);
-    }
-
-    const [result] = await pool.query('DELETE FROM versement WHERE id = ?', [targetId]);
-    if (result.affectedRows === 0) {
-      throw new AppError('Versement introuvable.', 404);
-    }
-
-    return res.status(200).json({ message: 'Versement supprimé avec succès.' });
+    const r = await transaction(async (conn) => {
+      const { v, where, params } = await trouverVersement(conn, req);
+      let eleve = null;
+      try {
+        eleve = await chargerEleve(conn, { matricule: v.matricule, annee: v.annee_scolaire, site: v.id_site });
+      } catch (err) {
+        if (err.status !== 404) throw err; // élève déjà supprimé
+      }
+      const s = eleve && (await situation(conn, eleve));
+      await conn.query(`DELETE FROM versement WHERE ${where}`, params);
+      const etat = eleve && (await synchroniser(conn, eleve, { report: s.report, frais: s.frais, utilisateur: req.user.username }));
+      return { v, etat };
+    });
+    await journaliser(req, 'versement', `Versement ${r.v.num} (${r.v.matricule}) supprimé : ${r.v.montant_verse} F`);
+    res.json({ message: 'Versement supprimé.', etat: r.etat });
   } catch (err) {
     next(err);
   }
 }
-// GET /api/versements/etat?annee=...&id_site=...&classe=...
-export async function etatVersementsParClasse(req, res, next) {
-  try {
-    const anneeFiltre = String(req.query.annee_scolaire ?? req.query.annee ?? '').trim();
-    const siteFiltre = String(req.query.id_site ?? '').trim();
-    const classeFiltre = String(req.query.classe ?? '').trim();
 
-    const conditions = [];
-    const params = [];
-
-    if (anneeFiltre) {
-      conditions.push('v.annee_scolaire = ?');
-      params.push(anneeFiltre);
-    }
-    if (siteFiltre) {
-      conditions.push('v.id_site = ?');
-      params.push(siteFiltre);
-    }
-    if (classeFiltre) {
-      conditions.push('v.classe = ?');
-      params.push(classeFiltre);
-    }
-
-    let sql = `
-      SELECT
-        v.matricule,
-        v.annee_scolaire,
-        v.id_site,
-        v.classe,
-        MAX(v.frais_scolarite) AS frais,
-        COALESCE(SUM(CASE WHEN v.type_verse LIKE '1%' THEN v.montant_verse ELSE 0 END), 0) AS V1,
-        COALESCE(SUM(CASE WHEN v.type_verse LIKE '2%' THEN v.montant_verse ELSE 0 END), 0) AS V2,
-        COALESCE(SUM(CASE WHEN v.type_verse LIKE '3%' THEN v.montant_verse ELSE 0 END), 0) AS V3,
-        COALESCE(SUM(v.montant_verse), 0) AS total_verse,
-        GREATEST(
-          COALESCE(MAX(v.frais_scolarite), 0) - COALESCE(SUM(v.montant_verse), 0),
-          0
-        ) AS solde
-      FROM versement v
-    `;
-
-    if (conditions.length > 0) {
-      sql += ` WHERE ${conditions.join(' AND ')}`;
-    }
-
-    sql += `
-      GROUP BY v.classe, v.matricule, v.annee_scolaire, v.id_site
-      ORDER BY v.classe ASC, v.matricule ASC
-    `;
-
-    const [rows] = await pool.query(sql, params);
-    return res.status(200).json(rows);
-  } catch (err) {
-    next(err);
-  }
-}

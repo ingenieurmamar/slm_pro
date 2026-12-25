@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { pool } from '../config/db.js';
 import { authenticate, requireDroit } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { situation, synchroniser } from '../utils/solde.js';
 
 const router = Router();
-console.log('CHARGEMENT inscriptionRoutes.js - version bulletins-classe');
 
 const NIVEAUX_PAR_DEFAUT = ['Elementaire', 'Moyen', 'Superieur'];
 
@@ -180,6 +180,9 @@ async function matriculeExisteEnBase(connOrPool, matricule) {
   return rowsRecap.length > 0;
 }
 
+const nouvelleCle = (e, annee, site) =>
+  String(e.annee_scolaire || '').trim() !== annee || String(e.id_site || '').trim() !== site;
+
 router.get('/groupes-composant', authenticate, async (req, res, next) => {
   try {
     const force = String(req.query.refresh || '').trim() === '1';
@@ -203,6 +206,7 @@ router.get('/entete', authenticate, async (req, res, next) => {
       'ouverture_ecole',
       'adresse_ecole',
       'devis_pays',
+      'devise_pays',
     ].filter((f) => colNames.has(f));
 
     let row = {};
@@ -245,7 +249,7 @@ router.get('/entete', authenticate, async (req, res, next) => {
         !adresseNettoyee
           ? "Adresse : Derrière la MJC d'Arlit"
           : adresseNettoyee,
-      devis_pays: nettoyerTexte(row.devis_pays || ''),
+      devis_pays: nettoyerTexte(row.devis_pays || row.devise_pays || ''),
     };
 
     res.json(enteteFinal);
@@ -397,7 +401,7 @@ router.get('/next-matricule', authenticate, async (req, res, next) => {
 // ------------------------------------------------------------
 // POST /api/inscription — Créer un élève
 // ------------------------------------------------------------
-router.post('/', authenticate, requireDroit('inscription', 1), async (req, res, next) => {
+router.post('/', authenticate, requireDroit('inscription'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -473,7 +477,7 @@ router.post('/', authenticate, requireDroit('inscription', 1), async (req, res, 
 // ------------------------------------------------------------
 // PUT /api/inscription/:id — Modifier un élève inscrit
 // ------------------------------------------------------------
-router.put('/:id', authenticate, requireDroit('inscription', 1), async (req, res, next) => {
+router.put('/:id', authenticate, requireDroit('inscription'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -527,19 +531,23 @@ router.put('/:id', authenticate, requireDroit('inscription', 1), async (req, res
       'SELECT frais FROM scolarite WHERE annee_scolaire = ? AND TRIM(niveau) = ? LIMIT 1',
       [anneeClean, niveauClean]
     );
-    const nouveauxFrais = scolRows.length ? Number(scolRows[0].frais) : Number(existant.frais) || 0;
+    const memeTarif =
+      niveauClean === String(existant.niveau || '').trim() && anneeClean === String(existant.annee_scolaire || '').trim();
+    const nouveauxFrais =
+      memeTarif && Number(existant.frais) > 0
+        ? Number(existant.frais) // frais propres à l'élève : conservés
+        : scolRows.length ? Number(scolRows[0].frais) : Number(existant.frais) || 0;
 
-    const [recapRows] = await conn.query(
-      `SELECT id, total_verse
-       FROM recap
-       WHERE TRIM(matricule) = TRIM(?)
-         AND TRIM(annee_scolaire) = TRIM(?)
-       LIMIT 1`,
-      [existant.matricule, existant.annee_scolaire]
-    );
-
-    const totalVerse = recapRows.length ? Number(recapRows[0].total_verse) || 0 : 0;
-    const nouveauSolde = Math.max(0, nouveauxFrais - totalVerse);
+    // situation avant modification : versements et ancien report
+    const avant = await situation(conn, existant);
+    const change = nouvelleCle(existant, anneeClean, siteClean);
+    if (change) {
+      const [doublon] = await conn.query(
+        'SELECT 1 FROM composant WHERE TRIM(matricule) = TRIM(?) AND TRIM(annee_scolaire) = ? AND TRIM(id_site) = ? AND id <> ? LIMIT 1',
+        [existant.matricule, anneeClean, siteClean, id]
+      );
+      if (doublon.length) throw new AppError(`${existant.matricule} est déjà inscrit en ${anneeClean} sur ce site`, 409);
+    }
 
     await conn.query(
       `UPDATE composant
@@ -553,8 +561,6 @@ router.put('/:id', authenticate, requireDroit('inscription', 1), async (req, res
            tel = ?,
            id_site = ?,
            statut = ?,
-           frais = ?,
-           solde = ?,
            users = ?
        WHERE id = ?`,
       [
@@ -568,27 +574,26 @@ router.put('/:id', authenticate, requireDroit('inscription', 1), async (req, res
         telClean,
         siteClean,
         statutClean,
-        nouveauxFrais,
-        nouveauSolde,
         req.user.username,
         id,
       ]
     );
 
-    if (recapRows.length) {
-      const taux = nouveauxFrais > 0 ? Number(((totalVerse / nouveauxFrais) * 100).toFixed(2)) : 0;
-      await conn.query(
-        `UPDATE recap
-         SET annee_scolaire = ?,
-             id_site = ?,
-             frais = ?,
-             solde = ?,
-             taux = ?,
-             users = ?
-         WHERE id = ?`,
-        [anneeClean, siteClean, nouveauxFrais, nouveauSolde, taux, req.user.username, recapRows[0].id]
-      );
+    // les versements, le récapitulatif et les notes suivent l'élève s'il change d'année ou de site
+    if (change) {
+      for (const table of ['versement', 'recap', 'note']) {
+        await conn.query(
+          `UPDATE ${table} SET annee_scolaire = ?, id_site = ?
+           WHERE TRIM(matricule) = TRIM(?) AND TRIM(annee_scolaire) = TRIM(?) AND TRIM(id_site) = TRIM(?)`,
+          [anneeClean, siteClean, existant.matricule, existant.annee_scolaire, existant.id_site]
+        );
+      }
     }
+    await synchroniser(
+      conn,
+      { ...existant, annee_scolaire: anneeClean, id_site: siteClean },
+      { report: avant.report, frais: nouveauxFrais, utilisateur: req.user.username }
+    );
 
     await conn.commit();
     invaliderCacheGroupesComposant();
@@ -602,9 +607,30 @@ router.put('/:id', authenticate, requireDroit('inscription', 1), async (req, res
 });
 
 // ------------------------------------------------------------
+// DELETE /api/inscription/notes?classe=&annee_scolaire=&semestre=&matiere=&id_site=
+// (déclarée avant /:id, sinon « notes » serait pris pour un identifiant d'élève)
+// ------------------------------------------------------------
+router.delete('/notes', authenticate, requireDroit('note'), async (req, res, next) => {
+  try {
+    const champs = ['classe', 'annee_scolaire', 'semestre', 'matiere', 'id_site'];
+    const valeurs = champs.map((c) => String(req.query[c] ?? req.body?.[c] ?? '').trim());
+    if (valeurs.some((v) => !v)) {
+      throw new AppError('Site, année scolaire, semestre, classe et matière sont obligatoires', 400);
+    }
+    const [r] = await pool.query(
+      `DELETE FROM note WHERE ${champs.map((c) => `TRIM(${c}) = ?`).join(' AND ')}`,
+      valeurs
+    );
+    res.json({ message: 'Notes supprimées', deletedCount: r.affectedRows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ------------------------------------------------------------
 // DELETE /api/inscription/:id — Supprimer un élève inscrit
 // ------------------------------------------------------------
-router.delete('/:id', authenticate, requireDroit('inscription', 1), async (req, res, next) => {
+router.delete('/:id', authenticate, requireDroit('inscription'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -623,11 +649,20 @@ router.delete('/:id', authenticate, requireDroit('inscription', 1), async (req, 
     }
     const eleve = rows[0];
 
+    const [[{ nb }]] = await conn.query(
+      'SELECT COUNT(*) AS nb FROM versement WHERE TRIM(matricule) = TRIM(?) AND TRIM(annee_scolaire) = TRIM(?) AND TRIM(id_site) = TRIM(?)',
+      [eleve.matricule, eleve.annee_scolaire, eleve.id_site]
+    );
+    if (Number(nb) > 0) {
+      throw new AppError(`Suppression impossible : ${nb} versement(s) enregistrés pour cet élève. Changez plutôt son statut (Abandon, Transfere).`, 409);
+    }
+
     await conn.query(
       `DELETE FROM recap
        WHERE TRIM(matricule) = TRIM(?)
-         AND TRIM(annee_scolaire) = TRIM(?)`,
-      [eleve.matricule, eleve.annee_scolaire]
+         AND TRIM(annee_scolaire) = TRIM(?)
+         AND TRIM(id_site) = TRIM(?)`,
+      [eleve.matricule, eleve.annee_scolaire, eleve.id_site]
     );
 
     const [delResult] = await conn.query('DELETE FROM composant WHERE id = ?', [id]);
@@ -756,7 +791,7 @@ router.get('/reinscription/eleves', authenticate, async (req, res, next) => {
              c.classe, c.niveau, c.annee_scolaire, c.tel, c.id_site, c.statut, c.options,
              cl.classe_suiv, cl.niv_suiv
       FROM composant c
-      LEFT JOIN classe cl ON TRIM(c.classe) = TRIM(cl.classe)
+      LEFT JOIN classe cl ON TRIM(c.classe) = TRIM(cl.classe) AND TRIM(c.niveau) = TRIM(cl.niveau)
       WHERE 1=1
     `;
     const params = [];
@@ -785,7 +820,7 @@ router.get('/reinscription/eleves', authenticate, async (req, res, next) => {
 // ------------------------------------------------------------
 // POST /api/inscription/reinscription — Réinscrire un élève
 // ------------------------------------------------------------
-router.post('/reinscription', authenticate, requireDroit('reinscription', 1), async (req, res, next) => {
+router.post('/reinscription', authenticate, requireDroit('reinscription'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -824,8 +859,8 @@ router.post('/reinscription', authenticate, requireDroit('reinscription', 1), as
       `SELECT nom, genre, date_naissance, lieu_naissance, tel
        FROM composant
        WHERE TRIM(matricule) = ?
-       ORDER BY id DESC LIMIT 1`,
-      [matClean]
+       ORDER BY (TRIM(id_site) = ?) DESC, id DESC LIMIT 1`,
+      [matClean, siteClean]
     );
     if (!prevRows.length) {
       throw new AppError(`Matricule ${matClean} introuvable`, 404);
@@ -991,7 +1026,7 @@ router.get('/utilisateurs', authenticate, async (req, res, next) => {
 // ------------------------------------------------------------
 // POST /api/inscription/notes/batch — Enregistrer / mettre à jour les notes
 // ------------------------------------------------------------
-router.post('/notes/batch', authenticate, requireDroit('notes', 1), async (req, res, next) => {
+router.post('/notes/batch', authenticate, requireDroit('note'), async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -1182,7 +1217,14 @@ router.get('/bulletins-classe', authenticate, async (req, res, next) => {
 // ------------------------------------------------------------
 router.get('/stats-accueil', authenticate, async (req, res, next) => {
   try {
-    const niveauxCibles = ['Elementaire', 'Moyen', 'Superieur'];
+    // niveaux de la table classe (une nouvelle classe apparaît d'elle-même), plus ceux d'origine
+    const [nivRows] = await pool.query("SELECT DISTINCT TRIM(niveau) AS niveau FROM classe WHERE TRIM(COALESCE(niveau, '')) <> ''");
+    const niveauxParCle = new Map();
+    for (const n of [...NIVEAUX_PAR_DEFAUT, ...nivRows.map((r) => r.niveau)]) {
+      if (!niveauxParCle.has(normaliser(n))) niveauxParCle.set(normaliser(n), n);
+    }
+    const niveauxCibles = [...niveauxParCle.values()];
+    const zeros = () => Object.fromEntries(niveauxCibles.map((n) => [n, 0]));
 
     const sansAccents = (v = '') =>
       String(v)
@@ -1248,17 +1290,9 @@ router.get('/stats-accueil', authenticate, async (req, res, next) => {
         .map(([mle]) => mle)
     );
 
-    const inscriptionParNiveau = {
-      Elementaire: 0,
-      Moyen: 0,
-      Superieur: 0,
-    };
+    const inscriptionParNiveau = zeros();
 
-    const reinscriptionParNiveau = {
-      Elementaire: 0,
-      Moyen: 0,
-      Superieur: 0,
-    };
+    const reinscriptionParNiveau = zeros();
 
     let inscriptionTotal = 0;
     let reinscriptionTotal = 0;
@@ -1273,14 +1307,7 @@ router.get('/stats-accueil', authenticate, async (req, res, next) => {
       const estInscriptionUniqueAnnee = freqMatriculeAnnee.get(r.matricule) === 1;
       const estReinscrit = matriculesReinscrits.has(r.matricule);
 
-      const cleNiv =
-        nClean === 'elementaire'
-          ? 'Elementaire'
-          : nClean === 'moyen'
-            ? 'Moyen'
-            : nClean === 'superieur'
-              ? 'Superieur'
-              : null;
+      const cleNiv = niveauxParCle.get(nClean) || null;
 
       if (estInscriptionUniqueAnnee) {
         inscriptionTotal += 1;
@@ -1304,57 +1331,36 @@ router.get('/stats-accueil', authenticate, async (req, res, next) => {
     const totalGenreInscrits = inscritsF + inscritsM;
     const totalGenreReinscrits = reinscritsF + reinscritsM;
 
-    const [recapRows] = await pool.query(
-      `SELECT r.matricule,
-              r.annee_scolaire,
-              r.V1, r.V2, r.V3, r.V4, r.V5,
-              r.total_verse,
-              r.frais,
-              c.niveau
-       FROM recap r
-       LEFT JOIN composant c
-         ON TRIM(r.matricule) = TRIM(c.matricule)
-        AND LOWER(TRIM(r.annee_scolaire)) = LOWER(TRIM(c.annee_scolaire))
-       WHERE LOWER(TRIM(r.annee_scolaire)) = LOWER(TRIM(?))`,
-      [anneeCourante]
+    // versements réels (table versement) ; recap seulement pour un ancien montant sans détail
+    const [versRows] = await pool.query(
+      `SELECT c.niveau, COALESCE(NULLIF(c.frais, 0), s.frais, 0) AS frais,
+              COALESCE(v.nb, 0) AS nb, GREATEST(COALESCE(v.total, 0), COALESCE(r.total_verse, 0)) AS verse
+       FROM composant c
+       LEFT JOIN scolarite s ON TRIM(s.annee_scolaire) = TRIM(c.annee_scolaire) AND TRIM(s.niveau) = TRIM(c.niveau)
+       LEFT JOIN (SELECT TRIM(matricule) AS matricule, TRIM(id_site) AS id_site, COUNT(*) AS nb, SUM(montant_verse) AS total
+                  FROM versement WHERE TRIM(annee_scolaire) = ? GROUP BY TRIM(matricule), TRIM(id_site)) v
+         ON v.matricule = TRIM(c.matricule) AND v.id_site = TRIM(c.id_site)
+       LEFT JOIN recap r ON TRIM(r.matricule) = TRIM(c.matricule) AND TRIM(r.annee_scolaire) = TRIM(c.annee_scolaire) AND TRIM(r.id_site) = TRIM(c.id_site)
+       WHERE TRIM(c.annee_scolaire) = ?`,
+      [anneeCourante, anneeCourante]
     );
 
-    const versementsStats = {
-      Elementaire: { nbVersements: 0, totalVerse: 0, totalFrais: 0, taux: 0 },
-      Moyen: { nbVersements: 0, totalVerse: 0, totalFrais: 0, taux: 0 },
-      Superieur: { nbVersements: 0, totalVerse: 0, totalFrais: 0, taux: 0 },
-    };
-
+    const versementsStats = Object.fromEntries(
+      niveauxCibles.map((n) => [n, { nbVersements: 0, totalVerse: 0, totalFrais: 0, taux: 0 }])
+    );
     let nbVersementsGlobal = 0;
     let totalVerseGlobal = 0;
     let totalFraisGlobal = 0;
 
-    for (const row of recapRows) {
-      const nClean = normNiv(row.niveau);
-      const cle =
-        nClean === 'elementaire'
-          ? 'Elementaire'
-          : nClean === 'moyen'
-            ? 'Moyen'
-            : nClean === 'superieur'
-              ? 'Superieur'
-              : null;
-
-      const vCols = [row.V1, row.V2, row.V3, row.V4, row.V5];
-      const nbV = vCols.filter((v) => Number(v) > 0).length;
-      const sommeVersements = vCols.reduce((acc, v) => acc + (Number(v) || 0), 0);
-      const verseCalc =
-        Number(row.total_verse) > 0 ? Number(row.total_verse) : sommeVersements;
-      const fraisLigne = Number(row.frais) || 0;
-
-      nbVersementsGlobal += nbV;
-      totalVerseGlobal += verseCalc;
-      totalFraisGlobal += fraisLigne;
-
-      if (cle && versementsStats[cle]) {
-        versementsStats[cle].nbVersements += nbV;
-        versementsStats[cle].totalVerse += verseCalc;
-        versementsStats[cle].totalFrais += fraisLigne;
+    for (const row of versRows) {
+      const st = versementsStats[niveauxParCle.get(normNiv(row.niveau))];
+      nbVersementsGlobal += Number(row.nb);
+      totalVerseGlobal += Number(row.verse);
+      totalFraisGlobal += Number(row.frais);
+      if (st) {
+        st.nbVersements += Number(row.nb);
+        st.totalVerse += Number(row.verse);
+        st.totalFrais += Number(row.frais);
       }
     }
 
@@ -1370,16 +1376,17 @@ router.get('/stats-accueil', authenticate, async (req, res, next) => {
     let nonActifs = 0;
 
     for (const u of usersRows) {
-      const st = String(u.statut ?? '').trim();
-      if (st === 'Actif') {
+      const st = normaliser(u.statut ?? '');
+      if (st === 'actif') {
         actifs += 1;
-      } else if (st === 'Inactif') {
+      } else {
         nonActifs += 1;
       }
     }
 
     res.json({
       annee_scolaire: anneeCourante,
+      niveaux: niveauxCibles,
       inscription: {
         total: inscriptionTotal,
         parNiveau: inscriptionParNiveau,
@@ -1403,6 +1410,8 @@ router.get('/stats-accueil', authenticate, async (req, res, next) => {
       versements: {
         nbTotal: nbVersementsGlobal,
         montantTotal: totalVerseGlobal,
+        fraisTotal: totalFraisGlobal,
+        resteTotal: Math.max(0, totalFraisGlobal - totalVerseGlobal),
         tauxGlobal,
         parNiveau: versementsStats,
       },

@@ -1,49 +1,40 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 
-export default function Toast({ message, type = 'info', onClose, duration = 4000 }) {
+const STYLES = {
+  success: ['border-l-emerald-500', 'text-emerald-600', CircleCheck],
+  error: ['border-l-red-500', 'text-red-600', CircleAlert],
+  warning: ['border-l-amber-500', 'text-amber-600', TriangleAlert],
+  info: ['border-l-sky-500', 'text-sky-600', Info],
+};
+
+function Bulle({ message, type, onClose, duration }) {
   const [visible, setVisible] = useState(true);
+  const fermer = useRef(onClose);
+  useEffect(() => { fermer.current = onClose; });
 
   useEffect(() => {
-    if (!message) return;
-    setVisible(true);
-    const t = setTimeout(() => {
-      setVisible(false);
-      setTimeout(() => onClose?.(), 300);
-    }, duration);
+    const t = setTimeout(() => setVisible(false), duration);
     return () => clearTimeout(t);
-  }, [message, duration, onClose]);
+  }, [duration]);
+  useEffect(() => {
+    if (visible) return undefined;
+    const t = setTimeout(() => fermer.current?.(), 250);
+    return () => clearTimeout(t);
+  }, [visible]);
 
-  if (!message) return null;
-
-  const styles = {
-    success: 'bg-green-600 border-green-700',
-    error:   'bg-red-600 border-red-700',
-    warning: 'bg-orange-500 border-orange-600',
-    info:    'bg-blue-600 border-blue-700',
-  };
-  const icons = {
-    success: '✅',
-    error:   '❌',
-    warning: '⚠️',
-    info:    'ℹ️',
-  };
-
-  return (
-    <div
-      className={`fixed top-4 right-4 z-50 flex items-center gap-3 rounded-lg border px-5 py-3 text-white shadow-lg transition-all duration-300 ${styles[type]} ${
-        visible ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
-      }`}
-      role="alert"
-    >
-      <span className="text-lg">{icons[type]}</span>
-      <span className="text-sm font-medium">{message}</span>
-      <button
-        onClick={() => { setVisible(false); setTimeout(() => onClose?.(), 300); }}
-        className="ml-2 rounded p-1 text-white/80 hover:bg-white/10"
-        aria-label="Fermer"
-      >
-        ✕
-      </button>
-    </div>
+  const [bord, couleur, Icone] = STYLES[type] || STYLES.info;
+  return createPortal(
+    <div role="alert" className={`fixed right-4 top-4 z-[100] flex max-w-[calc(100vw-2rem)] items-start gap-3 rounded-xl border border-l-4 border-slate-200 bg-white px-4 py-3 shadow-xl transition-all duration-300 print:hidden sm:max-w-md ${bord} ${visible ? 'toast-entree' : 'translate-x-8 opacity-0'}`}>
+      <Icone className={`mt-0.5 size-5 shrink-0 ${couleur}`} />
+      <span className="text-sm font-medium text-slate-800">{message}</span>
+      <button type="button" onClick={() => setVisible(false)} aria-label="Fermer" className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X className="size-4" /></button>
+    </div>,
+    document.body
   );
+}
+
+export default function Toast({ message, type = 'info', onClose, duration = 5000 }) {
+  return message ? <Bulle key={`${type}|${message}`} message={message} type={type} onClose={onClose} duration={duration} /> : null;
 }

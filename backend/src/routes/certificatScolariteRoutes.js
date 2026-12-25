@@ -84,11 +84,11 @@ async function recupererEnteteCached() {
       ['fonction', 'titre_signataire', 'directeur', 'chef_etablissement'],
       'Le Directeur'
     ),
-    telephone: pick(row, ['tel', 'telephone', 'contact', 'contacts'], ''),
-    email: pick(row, ['email', 'mail'], ''),
-    adresse: pick(row, ['adresse', 'bp', 'boite_postale'], ''),
-    ministere: pick(row, ['ministere', 'tutelle', 'pays'], ''),
-    sous_titre: pick(row, ['sous_titre', 'devise', 'slogan'], ''),
+    telephone: pick(row, ['tel_ecole', 'tel', 'telephone', 'contact', 'contacts'], ''),
+    email: pick(row, ['email_ecole', 'email', 'mail'], ''),
+    adresse: pick(row, ['adresse_ecole', 'adresse', 'bp', 'boite_postale'], ''),
+    ministere: pick(row, ['ministere_pays', 'ministere', 'tutelle', 'pays'], ''),
+    sous_titre: pick(row, ['sous_titre', 'devise_ecole', 'devise', 'slogan'], ''),
     photo_url: formaterPhoto(photoBuffer),
   };
 

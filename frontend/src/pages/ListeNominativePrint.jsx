@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
+import { ANNEE_COURANTE } from '../utils/annees';
+import { dateNaissance } from '../utils/api';
 import Toast from '../components/Toast';
 import EnteteImpression from '../components/EnteteImpression';
 
 const API = '/api';
 
 const ANNEE_DEBUT = 2024;
-const ANNEE_COURANTE = 2026;
 
 const ANNEES_SCOLAIRES = Array.from(
   { length: ANNEE_COURANTE - ANNEE_DEBUT + 1 },
@@ -335,7 +336,7 @@ export default function ListeNominativePrint() {
                     {e.matricule || ''}
                   </td>
                   <td className="border border-black px-1 py-0 text-center align-middle" style={{ borderWidth: '0.5pt', paddingLeft: '2px' }}>
-                    {e.date_naissance || ''}
+                    {dateNaissance(e.date_naissance)}
                   </td>
                   <td className="border border-black px-1 py-0 text-justify align-middle" style={{ borderWidth: '0.5pt', paddingLeft: '2px' }}>
                     {e.lieu_naissance || ''}

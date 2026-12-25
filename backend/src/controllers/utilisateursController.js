@@ -1,5 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
+import { estAdmin } from '../middleware/auth.js';
+import { aPasshash } from '../utils/schema.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 function estAdminRow(u = {}) {
@@ -13,8 +15,10 @@ function estAdminRow(u = {}) {
 
 export async function listerUtilisateurs(req, res, next) {
   try {
+    // mots de passe lisibles : administrateur seulement
+    const voirMdp = estAdmin(req.user) && (await aPasshash());
     const [rows] = await pool.query(
-      `SELECT username, passhash, nom, fonction, type, service, statut, tel, horaire
+      `SELECT username, ${voirMdp ? 'passhash, ' : ''}nom, fonction, type, service, statut, tel, horaire
        FROM users
        WHERE LOWER(TRIM(COALESCE(username, ''))) <> 'concepteur'
          AND LOWER(TRIM(COALESCE(nom, ''))) <> 'concepteur'
@@ -47,20 +51,21 @@ export async function creerUtilisateur(req, res, next) {
     }
 
     const passwordHash = await bcrypt.hash(plainPassword, 12);
+    const avecPasshash = await aPasshash();
 
     await pool.query(
       `INSERT INTO users
-        (username, password, passhash, nom, fonction, type, service, statut, tel, horaire)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (username, password, ${avecPasshash ? 'passhash, ' : ''}nom, fonction, type, service, statut, tel, horaire)
+       VALUES (${avecPasshash ? '?, ' : ''}?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         userClean,
         passwordHash,
-        plainPassword,
+        ...(avecPasshash ? [plainPassword] : []),
         nomClean,
         fonction ? String(fonction).trim() : null,
         type ? String(type).trim() : null,
         service ? String(service).trim() : null,
-        statut || 'actif',
+        statut || 'Actif',
         tel ? String(tel).trim() : null,
         horaire ? String(horaire).trim() : null,
       ]
@@ -105,7 +110,7 @@ export async function modifierUtilisateur(req, res, next) {
       fonction ? String(fonction).trim() : null,
       type ? String(type).trim() : null,
       service ? String(service).trim() : null,
-      statut || 'actif',
+      statut || 'Actif',
       tel ? String(tel).trim() : null,
       horaire ? String(horaire).trim() : null,
     ];
@@ -113,8 +118,12 @@ export async function modifierUtilisateur(req, res, next) {
     if (password !== undefined && String(password).length > 0 && !String(password).startsWith('$2')) {
       const plainPassword = String(password);
       const passwordHash = await bcrypt.hash(plainPassword, 12);
-      champs.push('password = ?', 'passhash = ?');
-      params.push(passwordHash, plainPassword);
+      champs.push('password = ?');
+      params.push(passwordHash);
+      if (await aPasshash()) {
+        champs.push('passhash = ?');
+        params.push(plainPassword);
+      }
     }
 
     params.push(targetUsername);

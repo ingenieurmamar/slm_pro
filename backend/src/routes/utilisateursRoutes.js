@@ -6,9 +6,11 @@ import {
   modifierUtilisateur,
   supprimerUtilisateur,
 } from '../controllers/utilisateursController.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
+// comptes, mots de passe et droits : administrateur seulement
+router.use(authenticate, requireAdmin);
 
 const DOMAINES_PAR_DEFAUT = [
   'Inscription',
@@ -26,6 +28,8 @@ const DOMAINES_PAR_DEFAUT = [
   'Liste',
   'Certificat',
   'Bulletin',
+  'Classe',
+  'Frais scolarite',
 ];
 
 let cachedDroitUserCol = null;
@@ -104,39 +108,33 @@ async function initialiserDroitsRefuses(username) {
   }
 }
 
-router.get('/', authenticate, listerUtilisateurs);
+router.get('/', listerUtilisateurs);
 
 // Création utilisateur : aucun droit accordé par défaut (autorise = -1 sur les 15 domaines)
-router.post('/', authenticate, async (req, res, next) => {
+router.post('/', async (req, res, next) => {
   const origJson = res.json.bind(res);
-  const origStatus = res.status.bind(res);
-  let statusCode = 200;
-
-  res.status = (code) => {
-    statusCode = code;
-    return res;
-  };
 
   res.json = async (body) => {
+    res.json = origJson; // une seule fois : sinon la réponse se rappelle elle-même sans fin
     try {
-      const createdUsername = String(req.body?.username || body?.username || '').trim();
-      if (createdUsername && statusCode < 400) {
+      const createdUsername = String(req.body?.username || '').trim();
+      if (createdUsername && res.statusCode < 400) {
         await initialiserDroitsRefuses(createdUsername);
       }
     } catch (e) {
       return next(e);
     }
-    return origStatus(statusCode).json(body);
+    return origJson(body);
   };
 
   return creerUtilisateur(req, res, next);
 });
 
-router.put('/:username', authenticate, modifierUtilisateur);
-router.delete('/:username', authenticate, supprimerUtilisateur);
+router.put('/:username', modifierUtilisateur);
+router.delete('/:username', supprimerUtilisateur);
 
 // Liste des utilisateurs non Administrateur pour la gestion des droits
-router.get('/non-admin/liste', authenticate, async (req, res, next) => {
+router.get('/non-admin/liste', async (req, res, next) => {
   try {
     const [cols] = await pool.query('SHOW COLUMNS FROM users');
     const colNames = new Set(cols.map((c) => c.Field));
@@ -157,7 +155,7 @@ router.get('/non-admin/liste', authenticate, async (req, res, next) => {
 });
 
 // Lecture des droits (0 = accordé, -1 = refusé) d'un utilisateur non Administrateur
-router.get('/:username/droits', authenticate, async (req, res, next) => {
+router.get('/:username/droits', async (req, res, next) => {
   try {
     const targetUsername = String(req.params.username || '').trim();
     if (!targetUsername) {
@@ -212,7 +210,7 @@ router.get('/:username/droits', authenticate, async (req, res, next) => {
 });
 
 // Mise à jour rapide des droits (0 = accordé, -1 = refusé)
-router.put('/:username/droits', authenticate, async (req, res, next) => {
+router.put('/:username/droits', async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     const targetUsername = String(req.params.username || '').trim();
